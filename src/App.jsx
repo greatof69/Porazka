@@ -41,7 +41,7 @@ import {
   getAccessToken,
   getAuthUser,
   saveAuthSession,
-  clearAuthSession,
+  logoutAuthSession,
   authFetch,
   saveAuthUser,
 } from "./utils/authSession";
@@ -770,7 +770,7 @@ const handleProductImageSettled = useCallback((productId) => {
   const [accountEmail, setAccountEmail] = useState("");
   const [accountPassword, setAccountPassword] = useState("");
   const [accountOtp, setAccountOtp] = useState("");
-  const [accountOtpExpiresAt, setAccountOtpExpiresAt] = useState(null);
+  const [accountResendAvailableAt, setAccountResendAvailableAt] = useState(null);
   const [accountNewPassword, setAccountNewPassword] = useState("");
   const [accountLoading, setAccountLoading] = useState(false);
   const [accountMessage, setAccountMessage] = useState("");
@@ -2207,7 +2207,7 @@ const handleProductImageSettled = useCallback((productId) => {
         });
 
         setAccountEmail(email);
-        setAccountOtpExpiresAt(data.otpExpiresAt || null);
+        setAccountResendAvailableAt(data.resendAvailableAt || null);
         setAccountPassword("");
         setAccountOtp("");
         setAccountMode("verify-registration");
@@ -2225,7 +2225,7 @@ const handleProductImageSettled = useCallback((productId) => {
         });
 
         setAccountEmail(email);
-        setAccountOtpExpiresAt(data.otpExpiresAt || null);
+        setAccountResendAvailableAt(data.resendAvailableAt || null);
         setAccountPassword("");
         setAccountOtp("");
         setAccountMode("verify-login");
@@ -2260,7 +2260,7 @@ const handleProductImageSettled = useCallback((productId) => {
           otp: accountOtp.trim(),
         });
 
-        setAccountOtpExpiresAt(null);
+        setAccountResendAvailableAt(null);
         setAccountOtp("");
         setAccountMode("login");
 
@@ -2274,7 +2274,7 @@ const handleProductImageSettled = useCallback((productId) => {
         const data = await apiRequest("/verify-login", {
           email,
           otp: accountOtp.trim(),
-          rememberMe: true,
+          rememberMe: rememberMe === true,
         });
 
         if (!data.accessToken || !data.refreshToken || !data.user) {
@@ -2286,14 +2286,14 @@ const handleProductImageSettled = useCallback((productId) => {
         saveAuthSession(
           data.accessToken,
           data.user,
-          true,
+          rememberMe === true,
           data.refreshToken
         );
 
         setAccountUser(data.user);
 
         // Login done: close the modal and never open the dashboard.
-        setAccountOtpExpiresAt(null);
+        setAccountResendAvailableAt(null);
         setAccountOtp("");
         setAccountMessage("");
         setAccountOpen(false);
@@ -2331,7 +2331,7 @@ const handleProductImageSettled = useCallback((productId) => {
         email: accountEmail.trim().toLowerCase(),
       });
 
-      setAccountOtpExpiresAt(data.otpExpiresAt || null);
+      setAccountResendAvailableAt(data.resendAvailableAt || null);
       setAccountOtp("");
       setAccountNewPassword("");
       setAccountMode("reset-password");
@@ -2369,7 +2369,7 @@ const handleProductImageSettled = useCallback((productId) => {
         email: accountEmail.trim().toLowerCase(),
       });
 
-      setAccountOtpExpiresAt(data.otpExpiresAt || null);
+      setAccountResendAvailableAt(data.resendAvailableAt || null);
 
       setAccountMessage(
         data.message ||
@@ -2436,7 +2436,7 @@ const handleProductImageSettled = useCallback((productId) => {
     cartStorageAccountRef.current = "";
     skipNextCartSaveRef.current = true;
 
-    clearAuthSession();
+    void logoutAuthSession();
 
     // Hide the previous user's private storefront state.
     setCartItems([]);
@@ -2814,7 +2814,7 @@ const handleProductImageSettled = useCallback((productId) => {
             setAccountPassword={setAccountPassword}
             accountOtp={accountOtp}
             setAccountOtp={setAccountOtp}
-            otpExpiresAt={accountOtpExpiresAt}
+            resendAvailableAt={accountResendAvailableAt}
             accountNewPassword={accountNewPassword}
             setAccountNewPassword={setAccountNewPassword}
             accountMessage={accountMessage}

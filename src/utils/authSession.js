@@ -1,9 +1,10 @@
-﻿
+
 const TOKEN_KEY = "prebotix-access-token-v1";
 const REFRESH_KEY = "prebotix-refresh-token-v1";
 const USER_KEY = "prebotix-auth-user-v1";
 
 let refreshPromise = null;
+let authSessionVersion = 0;
 
 const API =
   import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -93,6 +94,8 @@ function updateTokens(accessToken, refreshToken, user = null) {
 }
 
 export function clearAuthSession() {
+  authSessionVersion += 1;
+
   for (const key of [
     TOKEN_KEY,
     REFRESH_KEY,
@@ -106,6 +109,31 @@ export function clearAuthSession() {
   }
 }
 
+export async function logoutAuthSession() {
+  const refreshToken = getRefreshToken();
+
+  // Clear local credentials immediately; logout must not depend on network.
+  clearAuthSession();
+
+  if (!refreshToken) return false;
+
+  try {
+    const response = await fetch(`${API}/api/auth/logout`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ refreshToken }),
+      keepalive: true,
+    });
+
+    return response.ok;
+  } catch {
+    // Local logout remains complete even if the server is unreachable.
+    return false;
+  }
+}
+
 function dispatchSessionExpired() {
   window.dispatchEvent(
     new Event("prebotix:session-expired")
@@ -113,6 +141,8 @@ function dispatchSessionExpired() {
 }
 
 async function performRefresh(failedAccessToken) {
+  const sessionVersion = authSessionVersion;
+
   // Another request or browser tab may already have refreshed.
   const currentToken = getAccessToken();
 
@@ -136,6 +166,12 @@ async function performRefresh(failedAccessToken) {
     body: JSON.stringify({ refreshToken }),
   });
 
+  if (sessionVersion !== authSessionVersion) {
+    const error = new Error("Session changed while refreshing.");
+    error.sessionChanged = true;
+    throw error;
+  }
+
   const data = await response.json().catch(() => ({}));
 
   if (response.status === 401) {
@@ -155,6 +191,15 @@ async function performRefresh(failedAccessToken) {
 
   if (!data.accessToken || !data.refreshToken) {
     throw new Error("Refresh response is incomplete.");
+  }
+
+  if (
+    sessionVersion !== authSessionVersion ||
+    getRefreshToken() !== refreshToken
+  ) {
+    const error = new Error("Session changed while refreshing.");
+    error.sessionChanged = true;
+    throw error;
   }
 
   updateTokens(data.accessToken, data.refreshToken);

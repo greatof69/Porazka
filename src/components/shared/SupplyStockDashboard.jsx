@@ -246,7 +246,7 @@ export default function SupplyStockDashboard({
           <input
             style={input}
             value={search}
-            placeholder={t("Search name, SKU or supplier ID...", "নাম, SKU বা Supplier ID খুঁজুন...")}
+            placeholder={isAdmin ? t("Search name, SKU or supplier ID...", "নাম, SKU বা Supplier ID খুঁজুন...") : t("Search product name...", "Search product name...")}
             onChange={(event) => { setSearch(event.target.value); setPage(1); }}
           />
           <select style={input} value={category}
@@ -267,7 +267,7 @@ export default function SupplyStockDashboard({
             <option value="updated">{t("Recently updated", "সাম্প্রতিক আপডেট")}</option>
             <option value="price_asc">{t("Price: Low to high", "দাম: কম থেকে বেশি")}</option>
             <option value="price_desc">{t("Price: High to low", "দাম: বেশি থেকে কম")}</option>
-            <option value="stock_asc">{t("Supplier stock: Low first", "Supplier Stock: কম আগে")}</option>
+            {isAdmin && <option value="stock_asc">{t("Supplier stock: Low first", "Supplier Stock: কম আগে")}</option>}
           </select>
         </div>
         <div style={muted}>
@@ -286,8 +286,8 @@ export default function SupplyStockDashboard({
           <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 760, fontSize: 13 }}>
             <thead>
               <tr style={{ background: "#f8fafc", textAlign: "left" }}>
-                {[t("Product", "পণ্য"), t("Supplier ID", "Supplier ID"),
-                  t("Category", "ক্যাটাগরি"), t("Supplier Stock", "Supplier Stock"),
+                {[t("Product", "পণ্য"), ...(isAdmin ? [t("Supplier ID", "Supplier ID")] : []),
+                  t("Category", "ক্যাটাগরি"), ...(isAdmin ? [t("Supplier Stock", "Supplier Stock")] : []),
                   t("Sellable Stock", "বিক্রয়যোগ্য Stock"), t("Selling Price", "বিক্রয় মূল্য"),
                   t("Status", "Status")].map((label) => (
                   <th key={label} style={{ padding: 12, borderBottom: "1px solid #e5e7eb", whiteSpace: "nowrap" }}>{label}</th>
@@ -309,9 +309,9 @@ export default function SupplyStockDashboard({
                       <strong>{product.title}</strong>
                     </div>
                   </td>
-                  <td style={{ padding: 12 }}>{product.supplierProductId}</td>
+                  {isAdmin && <td style={{ padding: 12 }}>{product.supplierProductId}</td>}
                   <td style={{ padding: 12 }}>{product.category}</td>
-                  <td style={{ padding: 12 }}>{product.supplierStock ?? "—"}</td>
+                  {isAdmin && <td style={{ padding: 12 }}>{product.supplierStock ?? "—"}</td>}
                   <td style={{ padding: 12 }}>{product.sellableStock ?? "—"}</td>
                   <td style={{ padding: 12, fontWeight: 700 }}>{money(product.sellingPrice)}</td>
                   <td style={{ padding: 12 }}>
@@ -373,9 +373,9 @@ export default function SupplyStockDashboard({
             {selected.image && <img src={selected.image} alt={selected.title}
               style={{ width: "100%", maxHeight: 240, objectFit: "contain" }} />}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
-              <div><small style={muted}>Supplier Product ID</small><div>{selected.supplierProductId}</div></div>
+              {isAdmin && <div><small style={muted}>Supplier Product ID</small><div>{selected.supplierProductId}</div></div>}
               <div><small style={muted}>Category</small><div>{selected.category}</div></div>
-              <div><small style={muted}>Supplier Stock</small><div>{selected.supplierStock}</div></div>
+              {isAdmin && <div><small style={muted}>Supplier Stock</small><div>{selected.supplierStock}</div></div>}
               <div><small style={muted}>Sellable Stock</small><div>{selected.sellableStock}</div></div>
               <div><small style={muted}>Selling Price</small><div>{money(selected.sellingPrice)}</div></div>
               {isAdmin && (
@@ -383,7 +383,7 @@ export default function SupplyStockDashboard({
                   <div>{money(selected.supplierCost, selected.supplierCurrency || "BDT")}</div>
                 </div>
               )}
-              <div><small style={muted}>Sync Status</small><div>{selected.syncStatus || "not_synced"}</div></div>
+              {isAdmin && <div><small style={muted}>Sync Status</small><div>{selected.syncStatus || "not_synced"}</div></div>}
             </div>
             {selected.description && <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{selected.description}</p>}
             {isAdmin && (

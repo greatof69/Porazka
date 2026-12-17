@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import DashboardLayout from "../shared/DashboardLayout";
-import { clearAuthSession, getAccessToken, authFetch } from "../../utils/authSession";
+import { logoutAuthSession, getAccessToken, authFetch } from "../../utils/authSession";
 import FloatingCalculator from "../shared/FloatingCalculator";
 import AdminModeratorEarnings from "./AdminModeratorEarnings";
 import PathaoBookingPanel from "./PathaoBookingPanel";
@@ -460,7 +460,7 @@ const [savingAnnouncements, setSavingAnnouncements] = useState(false);
   const t = (en, bn) => (lang === "bn" ? bn : en);
 
   const handleLogout = () => {
-    clearAuthSession();
+    void logoutAuthSession();
     navigate("/", { replace: true });
     window.location.reload();
   };
@@ -563,12 +563,15 @@ const [savingAnnouncements, setSavingAnnouncements] = useState(false);
   }, [request, loadOrders, lang]);
 
  const deleteAllCourierOrders = useCallback(async () => {
+   const typed = window.prompt("Permanently delete all courier orders? Type DELETE to confirm.");
+   if (String(typed || "").trim() !== "DELETE") return;
   setError("");
   setMessage("");
 
   try {
     await request("/courier-orders", {
       method: "DELETE",
+      body: JSON.stringify({ confirmation: "DELETE" }),
     });
 
     setMessage(
@@ -651,12 +654,17 @@ const deleteHistoryEntry = async (historyId) => {
 };
 
 const deleteAllHistory = async () => {
+   const typed = window.prompt("Permanently clear all order history? Type DELETE to confirm.");
+   if (String(typed || "").trim() !== "DELETE") return;
 
   setDeletingAllHistory(true);
   setError("");
 
   try {
-    await request("/order-history", { method: "DELETE" });
+    await request("/order-history", {
+      method: "DELETE",
+      body: JSON.stringify({ confirmation: "DELETE" }),
+    });
     setOrderHistory([]);
     setMessage("All History entries deleted.");
   } catch (err) {
@@ -1028,7 +1036,7 @@ const deleteFilteredMessages = async () => {
     for (let i = 0; i < ids.length; i += 200) {
       await request("/messages/bulk", {
         method: "DELETE",
-        body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
+        body: JSON.stringify({ ids: ids.slice(i, i + 200), confirmation: "DELETE" }),
       });
     }
 
@@ -1486,6 +1494,8 @@ const deleteFilteredMessages = async () => {
 
   const deleteAllModeratorAttendance = async () => {
     if (!moderatorAttendance.length || deletingAllAttendance || deletingAttendanceId) return;
+    const typed = window.prompt("Permanently delete all moderator attendance records? Type DELETE to confirm.");
+    if (String(typed || "").trim() !== "DELETE") return;
 
     setDeletingAllAttendance(true);
     setError("");
@@ -1494,6 +1504,7 @@ const deleteFilteredMessages = async () => {
     try {
       await request("/moderator-attendance", {
         method: "DELETE",
+        body: JSON.stringify({ confirmation: "DELETE" }),
       });
 
       setModeratorAttendance([]);
@@ -1779,12 +1790,15 @@ const deleteOrder = async (order) => {
         for (let i = 0; i < ids.length; i += 200) {
           await request("/orders/bulk", {
             method: "DELETE",
-            body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
+            body: JSON.stringify({ ids: ids.slice(i, i + 200), confirmation: "DELETE" }),
           });
         }
       } else {
         const query = orderFilter === "all" ? "" : `?status=${encodeURIComponent(orderFilter)}`;
-        await request(`/orders/all${query}`, { method: "DELETE" });
+        await request(`/orders/all${query}`, {
+          method: "DELETE",
+          body: JSON.stringify({ confirmation: "DELETE" }),
+        });
       }
 
       setMessage(t("Orders deleted. Stock restored.", "অর্ডার মুছে ফেলা হয়েছে। স্টক ফেরত এসেছে।"));

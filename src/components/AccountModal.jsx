@@ -19,7 +19,7 @@ export default function AccountModal({
   setAccountPassword,
   accountOtp,
   setAccountOtp,
-  otpExpiresAt,
+  resendAvailableAt,
   accountNewPassword,
   setAccountNewPassword,
   accountMessage,
@@ -53,17 +53,17 @@ export default function AccountModal({
   const [showNewPassword, setShowNewPassword] = useState(false);
 
   useEffect(() => {
-    if (!otpMode || !otpExpiresAt) return undefined;
+    if (!otpMode || !resendAvailableAt) return undefined;
 
     const timer = setInterval(() => {
       setNow(Date.now());
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [otpMode, otpExpiresAt]);
+  }, [otpMode, resendAvailableAt]);
 
-  const expiryTime = otpExpiresAt
-    ? new Date(otpExpiresAt).getTime()
+  const expiryTime = resendAvailableAt
+    ? new Date(resendAvailableAt).getTime()
     : 0;
 
   const cooldown = expiryTime > 0

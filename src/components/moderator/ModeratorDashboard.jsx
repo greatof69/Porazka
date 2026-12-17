@@ -8,7 +8,7 @@ import SupplyDashboard from "../shared/SupplyDashboard";
 import SupplyStockDashboard from "../shared/SupplyStockDashboard";
 import ModeratorProductStockDashboard from "../shared/ModeratorProductStockDashboard";
 import {
-  clearAuthSession,
+  logoutAuthSession,
   authFetch,
 } from "../../utils/authSession";
 
@@ -383,7 +383,7 @@ export default function ModeratorDashboard({
     try {
       window.localStorage.removeItem(MODERATOR_ACTIVE_TAB_KEY);
     } catch {}
-    clearAuthSession();
+    void logoutAuthSession();
     navigate("/", { replace: true });
     window.location.reload();
   };

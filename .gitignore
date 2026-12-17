@@ -40,3 +40,11 @@ tmp/
 !.env.production
 
 .env.production
+
+# Local editor and backup files
+*.bak
+*.bak-*
+*.backup
+*.backup-*
+*.before-*
+*~
