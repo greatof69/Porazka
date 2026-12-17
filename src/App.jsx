@@ -30,6 +30,7 @@ import NotFoundPage from "./pages/NotFoundPage";
 import RoleGuard from "./components/RoleGuard";
 const AdminDashboard = lazy(() => import("./components/admin/AdminDashboard"));
 const ModeratorDashboard = lazy(() => import("./components/moderator/ModeratorDashboard"));
+const BusinessControlDashboard = lazy(() => import("./components/business/BusinessControlDashboard"));
 const InlineProductEditor = lazy(() => import("./components/InlineProductEditor"));
 const ContactPage = lazy(() => import("./pages/ContactPage"));
 const ModeratorApplicationPage = lazy(() => import("./pages/ModeratorApplicationPage"));
@@ -74,6 +75,7 @@ function getRoleOfUser(user) {
 function getHomePathForRole(role) {
   if (role === "admin") return "/admin";
   if (role === "moderator") return "/moderator";
+  if (role === "employee") return "/business-control";
   return "/";
 }
 
@@ -733,6 +735,12 @@ const handleProductImageSettled = useCallback((productId) => {
         if (role === "admin" || role === "moderator") {
           setAccountOpen(false);
           navigate("/", { replace: true });
+          return;
+        }
+
+        if (role === "employee") {
+          setAccountOpen(false);
+          navigate("/business-control", { replace: true });
           return;
         }
 
@@ -2151,6 +2159,12 @@ const handleProductImageSettled = useCallback((productId) => {
       return;
     }
 
+    if (role === "employee") {
+      setAccountOpen(false);
+      navigate("/business-control");
+      return;
+    }
+
     setAccountMode("dashboard");
     setAccountOpen(true);
   };
@@ -2510,6 +2524,18 @@ const handleProductImageSettled = useCallback((productId) => {
             onAdd={addToCart}
           />
         </>
+      </Suspense>
+    );
+  }
+
+  if (routePath === "/business-control" || routePath.startsWith("/business-control/")) {
+    if (routePath !== "/business-control") return <NotFoundPage websiteName={websiteName} />;
+
+    return (
+      <Suspense fallback={<div className="pb-route-loading" role="status">Loading Business Control…</div>}>
+        <RoleGuard allowedRoles={["admin", "employee"]}>
+          <BusinessControlDashboard lang={lang} />
+        </RoleGuard>
       </Suspense>
     );
   }

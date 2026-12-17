@@ -1,4 +1,4 @@
-﻿
+
 import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import {
@@ -53,6 +53,10 @@ export default function RoleGuard({ allowedRoles = [], children }) {
 
     if (role === "moderator") {
       return <Navigate to="/moderator" replace />;
+    }
+
+    if (role === "employee") {
+      return <Navigate to="/business-control" replace />;
     }
 
     return <Navigate to="/" replace />;
