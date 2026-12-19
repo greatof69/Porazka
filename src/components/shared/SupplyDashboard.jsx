@@ -66,10 +66,7 @@ export default function SupplyDashboard({ request, lang = "en", isAdmin = false 
 
   useEffect(() => {
     load(false);
-    if (view === "settings") return undefined;
-    const timer = window.setInterval(() => load(true), 15000);
-    return () => window.clearInterval(timer);
-  }, [load, view]);
+  }, [load]);
 
   const sendToMoveDrop = async (orderNumber) => {
     

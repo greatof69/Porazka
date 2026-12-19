@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import DashboardLayout from "../shared/DashboardLayout";
 import { logoutAuthSession, getAccessToken, authFetch } from "../../utils/authSession";
@@ -275,6 +275,8 @@ export default function AdminDashboard({
   const navigate = useNavigate();
 
   const [tab, setTab] = useState(readAdminTabCache);
+  const [visitedTabs, setVisitedTabs] = useState(() => new Set([tab]));
+  const loadedAdminTabsRef = useRef(new Set());
 
   const [orders, setOrders] = useState(() =>
     readAdminListCache("prebotix-admin-orders-v1")
@@ -503,8 +505,10 @@ const [savingAnnouncements, setSavingAnnouncements] = useState(false);
     try {
       const data = await request("/moderator-dashboard-settings");
       if (data?.tabs) setModeratorDashboardTabs((current) => ({ ...current, ...data.tabs }));
+      return true;
     } catch (err) {
       setError(err.message || "Could not load Moderator Dashboard permissions.");
+      return false;
     } finally {
       setLoadingModeratorDashboardTabs(false);
     }
@@ -536,8 +540,10 @@ const [savingAnnouncements, setSavingAnnouncements] = useState(false);
       const nextOrders = getOrderList(data);
       setOrders(nextOrders);
       saveAdminListCache("prebotix-admin-orders-v1", nextOrders);
+      return true;
     } catch (err) {
       if (!silent) setError(err.message || "Could not load orders.");
+      return false;
     } finally {
       if (!silent) setLoadingOrders(false);
     }
@@ -696,8 +702,10 @@ const deleteAllHistory = async () => {
       const nextMessages = Array.isArray(data.messages) ? data.messages : [];
       setMessages(nextMessages);
       saveAdminListCache("prebotix-admin-messages-v1", nextMessages);
+      return true;
     } catch (err) {
       if (!silent) setError(err.message || "Could not load messages.");
+      return false;
     } finally {
       if (!silent) setLoadingMessages(false);
     }
@@ -720,8 +728,10 @@ const deleteAllHistory = async () => {
     try {
       const data = await request("/stock-notifications");
       setStockNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+      return true;
     } catch (err) {
       if (!silent) setError(err.message || "Could not load stock notifications.");
+      return false;
     }
   }, [request]);
 
@@ -1114,8 +1124,10 @@ const deleteFilteredMessages = async () => {
       setModeratorApplications(
         Array.isArray(data?.applications) ? data.applications : []
       );
+      return true;
     } catch (err) {
       setError(err.message || "Could not load moderator applications.");
+      return false;
     } finally {
       setLoadingModeratorApplications(false);
     }
@@ -1524,13 +1536,34 @@ const deleteFilteredMessages = async () => {
     const loadActiveTab = async (silent = false) => {
       if (refreshing) return;
 
+      const loadOnceTabs = [
+        "moderatorPermissions",
+        "moderatorApplications",
+        "messages",
+        "orders",
+        "courier",
+      ];
+
+      const loadOnceKey =
+        tab === "orders" || tab === "courier" ? "ordersAndCourier" : tab;
+      const shouldLoadOnce = loadOnceTabs.includes(tab) && !silent;
+
+      if (shouldLoadOnce && loadedAdminTabsRef.current.has(loadOnceKey)) {
+        return;
+      }
+
+      if (shouldLoadOnce) {
+        loadedAdminTabsRef.current.add(loadOnceKey);
+      }
+
       refreshing = true;
+      let succeeded = true;
 
       try {
         if (tab === "moderatorPermissions") {
-          await loadModeratorDashboardTabs();
+          succeeded = await loadModeratorDashboardTabs();
         } else if (tab === "moderatorApplications") {
-          await loadModeratorApplications();
+          succeeded = await loadModeratorApplications();
         } else if (tab === "moderatorWork") {
           await loadModeratorWork(silent);
         } else if (tab === "generalSettings") {
@@ -1538,20 +1571,25 @@ const deleteFilteredMessages = async () => {
         } else if (tab === "paymentDelivery") {
           await loadPaymentDeliverySettings();
         } else if (tab === "orders" || tab === "courier") {
-          await loadOrders({ silent });
+          succeeded = await loadOrders({ silent });
         } else if (tab === "users") {
           await loadUsers({ silent });
         } else if (tab === "messages") {
-          await Promise.all([
+          const results = await Promise.all([
             loadMessages({ silent }),
             loadStockNotifications({ silent }),
           ]);
+          succeeded = results.every(Boolean);
         } else if (tab === "stock") {
           await loadStockCatalog({ silent });
         } else if (tab === "history") {
           await loadOrderHistory({ silent });
         }
       } finally {
+        if (shouldLoadOnce && !succeeded) {
+          loadedAdminTabsRef.current.delete(loadOnceKey);
+        }
+
         refreshing = false;
       }
     };
@@ -1560,10 +1598,8 @@ const deleteFilteredMessages = async () => {
 
     const shouldPoll = [
       "orders",
-      "courier",
       "users",
       "moderatorWork",
-      "messages",
       "stock",
       "history",
     ].includes(tab);
@@ -2112,6 +2148,12 @@ const pageTitle =
       )}
       activeTab={tab}
       onTabChange={(nextTab) => {
+        setVisitedTabs((previous) => {
+          if (previous.has(nextTab)) return previous;
+          const next = new Set(previous);
+          next.add(nextTab);
+          return next;
+        });
         setTab(nextTab);
         setError("");
         setMessage("");
@@ -4552,14 +4594,22 @@ const pageTitle =
           </section>
         )}
 
-        {tab === "moderatorEarnings" && (
-          <AdminModeratorEarnings request={request} lang={lang} />
+        {visitedTabs.has("moderatorEarnings") && (
+          <div style={{ display: tab === "moderatorEarnings" ? "block" : "none" }}>
+            <AdminModeratorEarnings request={request} lang={lang} />
+          </div>
         )}
 
-        {tab === "supply" && <SupplyDashboard request={request} lang={lang} isAdmin />}
+        {visitedTabs.has("supply") && (
+          <div style={{ display: tab === "supply" ? "block" : "none" }}>
+            <SupplyDashboard request={request} lang={lang} isAdmin />
+          </div>
+        )}
 
-        {tab === "supplyStock" && (
-          <SupplyStockDashboard request={request} lang={lang} isAdmin websiteName={generalSettings.websiteName || initialWebsiteName} />
+        {visitedTabs.has("supplyStock") && (
+          <div style={{ display: tab === "supplyStock" ? "block" : "none" }}>
+            <SupplyStockDashboard request={request} lang={lang} isAdmin websiteName={generalSettings.websiteName || initialWebsiteName} />
+          </div>
         )}
 
         {tab === "history" && (
