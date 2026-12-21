@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import DashboardLayout from "../shared/DashboardLayout";
 import { logoutAuthSession, getAccessToken, authFetch } from "../../utils/authSession";
@@ -313,7 +313,11 @@ export default function AdminDashboard({
   const [stockEditId, setStockEditId] = useState(null);
   const [stockEditValue, setStockEditValue] = useState("");
   const [stockSearch, setStockSearch] = useState("");
+  const [barcodeManagerProductId, setBarcodeManagerProductId] = useState("");
+  const [barcodeManagerOpenVersion, setBarcodeManagerOpenVersion] = useState(0);
   const [stockSavingId, setStockSavingId] = useState(null);
+  const [orderBarcodeValues, setOrderBarcodeValues] = useState({});
+  const [scanningBarcodeOrderId, setScanningBarcodeOrderId] = useState("");
   const [visibilitySavingId, setVisibilitySavingId] = useState(null);
   const [paymentDeliverySettings, setPaymentDeliverySettings] = useState(() => readAdminSettingsCache("prebotix-admin-payment-delivery-v1", {
     paymentMethods: [],
@@ -1711,6 +1715,30 @@ const deleteFilteredMessages = async () => {
     });
   };
 
+  const scanOrderUnitBarcode = async (event, order) => {
+    event?.preventDefault();
+    const orderId = getId(order);
+    const unitId = String(orderBarcodeValues[orderId] || "").trim();
+    if (!orderId || !unitId || scanningBarcodeOrderId) return;
+
+    setScanningBarcodeOrderId(orderId);
+    setError("");
+    setMessage("");
+    try {
+      const data = await request("/barcode/orders/scan", {
+        method: "POST",
+        body: JSON.stringify({ orderId, unitId }),
+      });
+      setOrderBarcodeValues((current) => ({ ...current, [orderId]: "" }));
+      setMessage(data.message || "Reserved unit barcode verified.");
+      await loadOrders();
+    } catch (err) {
+      setError(err.message || "Could not verify order barcode.");
+    } finally {
+      setScanningBarcodeOrderId("");
+    }
+  };
+
   const updateOrderStatus = async (order, status) => {
     const orderId = getId(order);
 
@@ -2606,10 +2634,10 @@ const pageTitle =
               <EmptyState>{t("Loading product catalog...", "à¦ªà¦£à§à¦¯à§‡à¦° à¦¤à¦¾à¦²à¦¿à¦•à¦¾ à¦²à§‹à¦¡ à¦¹à¦šà§à¦›à§‡...")}</EmptyState>
             ) : (
               <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 760 }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 850 }}>
                   <thead>
                     <tr style={{ background: "#f8fafc", textAlign: "left" }}>
-                      {["ID", t("Product", "à¦ªà¦£à§à¦¯"), t("Category", "à¦•à§à¦¯à¦¾à¦Ÿà¦¾à¦—à¦°à¦¿"), t("Stock quantity", "à¦¸à§à¦Ÿà¦• à¦ªà¦°à¦¿à¦®à¦¾à¦£"), t("Status", "à¦…à¦¬à¦¸à§à¦¥à¦¾"), t("Visibility", "à¦¦à§ƒà¦¶à§à¦¯à¦®à¦¾à¦¨à¦¤à¦¾"), t("Action", "à¦…à§à¦¯à¦¾à¦•à¦¶à¦¨")].map((heading) => (
+                      {["ID", t("Product", "à¦ªà¦£à§à¦¯"), t("Category", "à¦•à§à¦¯à¦¾à¦Ÿà¦¾à¦—à¦°à¦¿"), t("Stock quantity", "à¦¸à§à¦Ÿà¦• à¦ªà¦°à¦¿à¦®à¦¾à¦£"), t("Status", "à¦…à¦¬à¦¸à§à¦¥à¦¾"), t("Visibility", "à¦¦à§ƒà¦¶à§à¦¯à¦®à¦¾à¦¨à¦¤à¦¾"), t("Action", "à¦…à§à¦¯à¦¾à¦•à¦¶à¦¨"), t("Barcode", "Barcode")].map((heading) => (
                         <th key={heading} style={{ padding: 11, borderBottom: "1px solid #e5e7eb", fontSize: 12 }}>{heading}</th>
                       ))}
                     </tr>
@@ -2746,6 +2774,42 @@ const pageTitle =
                               </button>
                             </div>
                           </td>
+                          <td style={{ padding: 8, borderBottom: "1px solid #f1f5f9", textAlign: "center" }}>
+                            <button
+                              type="button"
+                              title={product.moveDrop || String(product.source || "").toLowerCase() === "movedrop"
+                                ? t("Supplier products do not use own warehouse barcodes", "Supplier Product-এর নিজস্ব Warehouse Barcode নেই")
+                                : t("Open barcode inventory", "Barcode Inventory খুলুন")}
+                              aria-label={t(`Open barcode inventory for ${product.title}`, `${product.title} Barcode Inventory খুলুন`)}
+                              disabled={Boolean(product.moveDrop) || String(product.source || "").toLowerCase() === "movedrop"}
+                              onClick={() => {
+                                setBarcodeManagerProductId(String(product.id));
+                                setBarcodeManagerOpenVersion((version) => version + 1);
+                              }}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                width: 38,
+                                height: 36,
+                                border: "1px solid #bfdbfe",
+                                borderRadius: 8,
+                                background: "#eff6ff",
+                                color: "#1d4ed8",
+                                cursor: product.moveDrop || String(product.source || "").toLowerCase() === "movedrop" ? "not-allowed" : "pointer",
+                                opacity: product.moveDrop || String(product.source || "").toLowerCase() === "movedrop" ? 0.4 : 1,
+                              }}
+                            >
+                              <svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true">
+                                <rect x="1" y="2" width="2" height="16" fill="currentColor" />
+                                <rect x="5" y="2" width="1" height="16" fill="currentColor" />
+                                <rect x="8" y="2" width="3" height="16" fill="currentColor" />
+                                <rect x="13" y="2" width="1" height="16" fill="currentColor" />
+                                <rect x="16" y="2" width="2" height="16" fill="currentColor" />
+                                <rect x="20" y="2" width="1" height="16" fill="currentColor" />
+                              </svg>
+                            </button>
+                          </td>
                         </tr>
                       );
                     })}
@@ -2753,18 +2817,23 @@ const pageTitle =
                       const query = stockSearch.trim().toLowerCase();
                       return !query || [product.id, product.title, product.category].some((value) => String(value ?? "").toLowerCase().includes(query));
                     }) && (
-                      <tr><td colSpan={7} style={{ padding: 18, textAlign: "center", color: "#64748b" }}>{t("No products found.", "à¦•à§‹à¦¨à§‹ à¦ªà¦£à§à¦¯ à¦ªà¦¾à¦“à§Ÿà¦¾ à¦¯à¦¾à§Ÿà¦¨à¦¿à¥¤")}</td></tr>
+                      <tr><td colSpan={8} style={{ padding: 18, textAlign: "center", color: "#64748b" }}>{t("No products found.", "à¦•à§‹à¦¨à§‹ à¦ªà¦£à§à¦¯ à¦ªà¦¾à¦“à§Ÿà¦¾ à¦¯à¦¾à§Ÿà¦¨à¦¿à¥¤")}</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
             )}
 
-            <AdminBarcodeManager
-              products={stockProducts}
-              request={request}
-              lang={lang}
-            />
+            {barcodeManagerProductId && (
+              <AdminBarcodeManager
+                key={`${barcodeManagerProductId}-${barcodeManagerOpenVersion}`}
+                products={stockProducts}
+                request={request}
+                lang={lang}
+                initialProductId={barcodeManagerProductId}
+                onClose={() => setBarcodeManagerProductId("")}
+              />
+            )}
 
             <div style={{ marginTop: 26 }}>
               <SectionTitle
@@ -3097,6 +3166,28 @@ const pageTitle =
 
                             <td style={{ padding: 12, borderBottom: "1px solid #eee" }}>
                               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                {status === "confirmed" && order?.barcodeVerification?.required === true && (
+                                  <form onSubmit={(event) => scanOrderUnitBarcode(event, order)} style={{ display: "flex", gap: 6, flexWrap: "wrap", width: "100%" }}>
+                                    <input
+                                      value={orderBarcodeValues[id] || ""}
+                                      onChange={(event) => setOrderBarcodeValues((current) => ({ ...current, [id]: event.target.value }))}
+                                      placeholder={t("Scan reserved Unit ID", "Reserved Unit ID scan করুন")}
+                                      autoComplete="off"
+                                      aria-label={t("Scan reserved unit barcode for this order", "এই Order-এর Reserved Unit Barcode scan করুন")}
+                                      style={{ ...inputStyle, flex: "1 1 190px", minWidth: 150, padding: "8px 9px", fontSize: 12 }}
+                                    />
+                                    <button
+                                      type="submit"
+                                      style={successButtonStyle}
+                                      disabled={!String(orderBarcodeValues[id] || "").trim() || scanningBarcodeOrderId === id}
+                                    >
+                                      {scanningBarcodeOrderId === id ? t("Checking...", "যাচাই হচ্ছে...") : t("Verify Unit", "Unit Verify")}
+                                    </button>
+                                    <small style={{ width: "100%", color: "#64748b", fontSize: 11 }}>
+                                      {t(`Verified ${order.barcodeVerification.scannedUnitCount || 0} / ${order.barcodeVerification.requiredUnitCount || 0} units`, `যাচাই হয়েছে ${order.barcodeVerification.scannedUnitCount || 0} / ${order.barcodeVerification.requiredUnitCount || 0} ইউনিট`)}
+                                    </small>
+                                  </form>
+                                )}
                                 {isPending && (
                                   <button
                                     type="button"
