@@ -48,7 +48,8 @@ function BarcodeSvg({ value, height = 54 }) {
         format: "CODE128",
         displayValue: false,
         height,
-        margin: 3,
+        width: 1.5,
+        margin: 10,
         background: "#ffffff",
         lineColor: "#111827",
       });
@@ -94,7 +95,6 @@ export default function AdminBarcodeManager({
   const [labelTitle, setLabelTitle] = useState("");
   const [savingLabelTitle, setSavingLabelTitle] = useState(false);
   const [loadingUnits, setLoadingUnits] = useState(false);
-  const [generating, setGenerating] = useState(false);
   const [savingGroupCode, setSavingGroupCode] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scannerValue, setScannerValue] = useState("");
@@ -194,30 +194,6 @@ export default function AdminBarcodeManager({
     }
   };
 
-  const generateLabel = async () => {
-    if (!selectedProduct || generating) return;
-    setGenerating(true);
-    setNotice(null);
-    try {
-      const data = await request(`/barcode/products/${encodeURIComponent(selectedProduct.id)}/labels`, { method: "POST" });
-      if (!data.unit?.unitId) throw new Error("The server did not return a valid Unit ID.");
-      setPrintBatch([{
-        ...data.unit,
-        labelTitle: labelTitle || selectedProduct.title,
-        productTitle: selectedProduct.title,
-      }]);
-      await loadUnits(selectedProduct.id, true);
-      notify("success", text(
-        "One unique unit barcode was created. Warehouse stock was not increased.",
-        "একটি ইউনিক Unit Barcode তৈরি হয়েছে। Warehouse stock বাড়েনি।"
-      ));
-    } catch (error) {
-      notify("error", error.message || "Could not create barcode label.");
-    } finally {
-      setGenerating(false);
-    }
-  };
-
   const scanUnit = async (event) => {
     event?.preventDefault();
     const unitId = scannerValue.trim();
@@ -312,7 +288,7 @@ export default function AdminBarcodeManager({
           .barcode-a4-page:last-child { page-break-after:auto !important; break-after:auto !important; }
           .barcode-sticker { min-width:0 !important; min-height:0 !important; overflow:hidden !important; box-sizing:border-box !important; border:0.25mm solid #222 !important; padding:1.5mm !important; display:flex !important; flex-direction:column !important; justify-content:center !important; align-items:center !important; background:#fff !important; break-inside:avoid !important; }
           .barcode-sticker-empty { border:0 !important; }
-          .barcode-sticker svg { display:block !important; width:100% !important; max-width:100% !important; max-height:15mm !important; height:auto !important; }
+          .barcode-sticker svg { display:block !important; width:auto !important; max-width:100% !important; max-height:15mm !important; height:auto !important; }
           .barcode-sticker-title { width:100% !important; font-size:7.5pt !important; line-height:1.1 !important; font-weight:700 !important; text-align:center !important; overflow:hidden !important; }
           .barcode-sticker-unit { width:100% !important; font-size:6.5pt !important; line-height:1.1 !important; font-weight:700 !important; text-align:center !important; overflow-wrap:anywhere !important; }
         }
@@ -441,7 +417,6 @@ export default function AdminBarcodeManager({
         </div>
 
         <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginTop:14 }}>
-          <button type="button" style={primaryStyle} disabled={generating || !groupCode.trim()} onClick={generateLabel}>{generating ? text("Generating...", "তৈরি হচ্ছে...") : text("+ Generate Unit Barcode", "+ Unit Barcode তৈরি")}</button>
           <button type="button" style={buttonStyle} disabled={loadingUnits} onClick={() => loadUnits(selectedProduct.id)}>{text("Refresh Inventory", "Inventory Refresh")}</button>
         </div>
 
@@ -461,7 +436,7 @@ export default function AdminBarcodeManager({
           </div>
           {loadingUnits ? <p style={{ color:"#64748b", fontSize:13 }}>{text("Loading inventory...", "Inventory লোড হচ্ছে...")}</p> : units.length === 0 ? <p style={{ padding:16, background:"#f8fafc", borderRadius:8, color:"#64748b", fontSize:13 }}>{text("No unit labels have been generated for this group.", "এই Group-এর কোনো Unit Barcode এখনো তৈরি হয়নি।")}</p> : <div style={{ overflowX:"auto" }}>
             <table className="barcode-unit-table">
-              <thead><tr><th>{text("Barcode Image", "Barcode ছবি")}</th><th>Unit ID</th><th>{text("Product", "পণ্য")}</th><th>{text("Status", "অবস্থা")}</th><th>{text("Created", "তৈরি")}</th><th>{text("Received", "Stock-In")}</th><th>{text("Order", "Order")}</th><th>{text("Action", "কাজ")}</th></tr></thead>
+              <thead><tr><th>{text("Barcode Image", "Barcode ছবি")}</th><th>Unit ID</th><th>{text("Product", "পণ্য")}</th><th>{text("Status", "অবস্থা")}</th><th>{text("Created", "তৈরি")}</th><th>{text("Received", "Stock-In")}</th><th>{text("Order", "Order")}</th></tr></thead>
               <tbody>{units.map((unit) => {
                 const unitProduct = unit.productRef && typeof unit.productRef === "object" ? unit.productRef : null;
                 return <tr key={unit._id || unit.unitId}>
@@ -472,7 +447,6 @@ export default function AdminBarcodeManager({
                   <td>{unit.createdAt ? new Date(unit.createdAt).toLocaleString() : "—"}</td>
                   <td>{unit.receivedAt ? new Date(unit.receivedAt).toLocaleString() : "—"}</td>
                   <td>{unit.orderNumber || "—"}</td>
-                  <td><button type="button" style={buttonStyle} onClick={() => setPrintBatch([{ ...unit, productId:unit.productIdSnapshot, productTitle:unitProduct?.title || selectedProduct.title, labelTitle:unitProduct?.barcodeLabelTitle || labelTitle || unitProduct?.title || selectedProduct.title }])}>{text("Print", "Print")}</button></td>
                 </tr>;
               })}</tbody>
             </table>
