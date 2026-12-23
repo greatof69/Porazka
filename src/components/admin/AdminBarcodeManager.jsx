@@ -61,6 +61,107 @@ function BarcodeSvg({ value, height = 54 }) {
   return <svg ref={svgRef} role="img" aria-label={`Barcode ${value}`} />;
 }
 
+
+function createBarcodeSvgMarkup(value, height = 52) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  JsBarcode(svg, value, {
+    format: "CODE128",
+    displayValue: false,
+    height,
+    width: 1.5,
+    margin: 10,
+    background: "#ffffff",
+    lineColor: "#111827",
+  });
+  return new XMLSerializer().serializeToString(svg);
+}
+
+function downloadUnitBarcodePdf(unit, productTitle) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  JsBarcode(svg, unit.unitId, {
+    format: "CODE128",
+    displayValue: false,
+    height: 52,
+    width: 1.5,
+    margin: 10,
+    background: "#ffffff",
+    lineColor: "#111827",
+  });
+
+  const viewBox = (svg.getAttribute("viewBox") || "0 0 300 72").split(/\s+/).map(Number);
+  const sourceWidth = viewBox[2] || 300;
+  const sourceHeight = viewBox[3] || 72;
+  const barcodeWidth = 250;
+  const barcodeHeight = 68;
+  const scale = Math.min(barcodeWidth / sourceWidth, barcodeHeight / sourceHeight);
+  const offsetX = (300 - sourceWidth * scale) / 2;
+  const offsetY = 58 + (barcodeHeight - sourceHeight * scale) / 2;
+  const commands = [
+    "BT /F1 12 Tf 20 145 Td (" + pdfEscape(productTitle || "PreBotix") + ") Tj ET",
+  ];
+
+  for (const rect of svg.querySelectorAll("rect")) {
+    const fill = (rect.getAttribute("fill") || "").toLowerCase();
+    if (fill === "#ffffff" || fill === "white" || fill === "none") continue;
+    const x = Number(rect.getAttribute("x") || 0);
+    const y = Number(rect.getAttribute("y") || 0);
+    const width = Number(rect.getAttribute("width") || 0);
+    const height = Number(rect.getAttribute("height") || 0);
+    if (width <= 0 || height <= 0) continue;
+    const pdfX = offsetX + x * scale;
+    const pdfY = 170 - (offsetY + (y + height) * scale);
+    commands.push(`${pdfX.toFixed(3)} ${pdfY.toFixed(3)} ${(width * scale).toFixed(3)} ${(height * scale).toFixed(3)} re f`);
+  }
+  commands.push("BT /F1 11 Tf 20 25 Td (" + pdfEscape(unit.unitId) + ") Tj ET");
+  const stream = commands.join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 170] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(pdf.length);
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xrefOffset = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  offsets.slice(1).forEach((offset) => {
+    pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  });
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  const blob = new Blob([pdf], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${String(unit.unitId).replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+function pdfEscape(value) {
+  return String(value || "").replace(/[\\()]/g, "\\$&").replace(/[^\x20-\x7E]/g, "");
+}
+
+function printUnitBarcode(unit, productTitle) {
+  const popup = window.open("", "_blank", "width=520,height=360");
+  if (!popup) return;
+  const svgMarkup = createBarcodeSvgMarkup(unit.unitId, 52);
+  popup.document.open();
+  popup.document.write(`<!doctype html><html><head><title>${pdfEscape(unit.unitId)}</title><style>
+    @page{size:80mm 45mm;margin:3mm}body{font-family:Arial,sans-serif;text-align:center;margin:0;color:#111}
+    .title{font-size:12px;font-weight:700;margin:2mm 0}svg{max-width:100%;height:auto;max-height:23mm}
+    .unit{font-size:11px;font-weight:700;margin-top:2mm}
+  </style></head><body><div class="title">${pdfEscape(productTitle || "PreBotix")}</div>${svgMarkup}<div class="unit">${pdfEscape(unit.unitId)}</div>
+  <script>window.onload=()=>{window.focus();window.print();};</script></body></html>`);
+  popup.document.close();
+}
+
 function statusLabel(status, text) {
   const labels = {
     label_created: text("Label created", "লেবেল তৈরি"),
@@ -89,11 +190,7 @@ export default function AdminBarcodeManager({
 
   const [selectedId, setSelectedId] = useState(String(initialProductId || ""));
   const [units, setUnits] = useState([]);
-  const [groupProducts, setGroupProducts] = useState([]);
-  const [counts, setCounts] = useState({ total: 0, label_created: 0, in_stock: 0, reserved: 0, sold: 0 });
   const [groupCode, setGroupCode] = useState("");
-  const [labelTitle, setLabelTitle] = useState("");
-  const [savingLabelTitle, setSavingLabelTitle] = useState(false);
   const [loadingUnits, setLoadingUnits] = useState(false);
   const [savingGroupCode, setSavingGroupCode] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -122,10 +219,7 @@ export default function AdminBarcodeManager({
     try {
       const data = await request(`/barcode/products/${encodeURIComponent(productId)}/units`);
       setUnits(Array.isArray(data.units) ? data.units : []);
-      setGroupProducts(Array.isArray(data.group?.products) ? data.group.products : []);
-      setCounts(data.group?.counts || { total: data.count || 0, label_created: 0, in_stock: 0, reserved: 0, sold: 0 });
       setGroupCode(data.product?.barcodeGroupCode || data.group?.code || "");
-      setLabelTitle(data.product?.barcodeLabelTitle || data.product?.title || "");
     } catch (error) {
       if (!silent) notify("error", error.message || "Could not load barcode inventory.");
     } finally {
@@ -169,28 +263,6 @@ export default function AdminBarcodeManager({
       notify("error", error.message || "Could not save product group code.");
     } finally {
       setSavingGroupCode(false);
-    }
-  };
-
-  const saveLabelTitle = async () => {
-    if (!selectedProduct || savingLabelTitle) return;
-    const value = labelTitle.trim();
-    if (!value || value.length > 200) {
-      notify("error", text("Label title must contain 1–200 characters.", "Label Title ১–২০০ অক্ষরের হতে হবে।"));
-      return;
-    }
-    setSavingLabelTitle(true);
-    try {
-      await request(`/barcode/products/${encodeURIComponent(selectedProduct.id)}/label-title`, {
-        method: "PATCH",
-        body: JSON.stringify({ barcodeLabelTitle: value }),
-      });
-      notify("success", text("Barcode label title saved.", "Barcode Label Title সংরক্ষিত হয়েছে।"));
-      await loadUnits(selectedProduct.id, true);
-    } catch (error) {
-      notify("error", error.message || "Could not save barcode label title.");
-    } finally {
-      setSavingLabelTitle(false);
     }
   };
 
@@ -387,39 +459,6 @@ export default function AdminBarcodeManager({
       </div>}
 
       {selectedProduct && <>
-        <div style={{ marginTop:12, display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:10 }}>
-          <div>
-            <label htmlFor="barcode-label-title" style={{ display:"block", fontWeight:700, fontSize:13, marginBottom:7 }}>{text("Barcode Label Title", "Barcode Label Title")}</label>
-            <div style={{ display:"flex", gap:7 }}>
-              <input id="barcode-label-title" value={labelTitle} maxLength={200} onChange={(event) => setLabelTitle(event.target.value)} style={inputStyle} />
-              <button type="button" style={buttonStyle} disabled={savingLabelTitle} onClick={saveLabelTitle}>{savingLabelTitle ? "..." : text("Save", "Save")}</button>
-            </div>
-          </div>
-        </div>
-        <div style={{ marginTop:12, padding:12, borderRadius:9, background:"#f8fafc", border:"1px solid #e2e8f0" }}>
-          <strong style={{ color:"#0f172a" }}>#{selectedProduct.id} — {selectedProduct.title}</strong>
-          <p style={{ margin:"5px 0 0", fontSize:11, color:"#64748b", overflowWrap:"anywhere" }}>Product Barcode: {selectedProduct.productBarcode || "Assigned when product is next saved"}</p>
-          <p style={{ margin:"5px 0 0", fontSize:12, color:"#64748b" }}>{text("Products sharing this exact group code are shown together. Use different codes for different hardware configurations, such as SMD and DIP.", "একই Group Code-এর Product একসঙ্গে দেখাবে। SMD ও DIP-এর মতো আলাদা Hardware Configuration-এর জন্য আলাদা Code দিন।")}</p>
-          {groupProducts.length > 1 && <p style={{ margin:"5px 0 0", fontSize:12, fontWeight:700, color:"#1d4ed8" }}>{text("Grouped products:", "একই Group-এর Product:")} {groupProducts.map((item) => `#${item.id} ${item.title}`).join(" · ")}</p>}
-        </div>
-
-        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))", gap:9, marginTop:13 }}>
-          {[
-            ["Total Units", counts.total, "#0f172a"],
-            ["Label Created", counts.label_created, "#64748b"],
-            ["In Stock", counts.in_stock, "#047857"],
-            ["Reserved", counts.reserved, "#b45309"],
-            ["Sold", counts.sold, "#1d4ed8"],
-          ].map(([label, value, color]) => <div key={label} style={{ padding:11, border:"1px solid #e5e7eb", borderRadius:9 }}>
-            <div style={{ fontSize:11, color:"#64748b" }}>{text(label, ({"Total Units":"মোট ইউনিট","Label Created":"লেবেল তৈরি","In Stock":"স্টকে আছে",Reserved:"রিজার্ভ",Sold:"বিক্রি হয়েছে"})[label] || label)}</div>
-            <div style={{ fontSize:23, fontWeight:800, color, fontVariantNumeric:"tabular-nums" }}>{value || 0}</div>
-          </div>)}
-        </div>
-
-        <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginTop:14 }}>
-          <button type="button" style={buttonStyle} disabled={loadingUnits} onClick={() => loadUnits(selectedProduct.id)}>{text("Refresh Inventory", "Inventory Refresh")}</button>
-        </div>
-
         <div style={{ marginTop:16, padding:13, border:"1px solid #dbeafe", borderRadius:10, background:"#eff6ff" }}>
           <strong style={{ display:"block", fontSize:13, marginBottom:8 }}>{text("Warehouse Stock-In Scanner", "Warehouse Stock-In Scanner")}</strong>
           <form onSubmit={scanUnit} style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
@@ -436,7 +475,7 @@ export default function AdminBarcodeManager({
           </div>
           {loadingUnits ? <p style={{ color:"#64748b", fontSize:13 }}>{text("Loading inventory...", "Inventory লোড হচ্ছে...")}</p> : units.length === 0 ? <p style={{ padding:16, background:"#f8fafc", borderRadius:8, color:"#64748b", fontSize:13 }}>{text("No unit labels have been generated for this group.", "এই Group-এর কোনো Unit Barcode এখনো তৈরি হয়নি।")}</p> : <div style={{ overflowX:"auto" }}>
             <table className="barcode-unit-table">
-              <thead><tr><th>{text("Barcode Image", "Barcode ছবি")}</th><th>Unit ID</th><th>{text("Product", "পণ্য")}</th><th>{text("Status", "অবস্থা")}</th><th>{text("Created", "তৈরি")}</th><th>{text("Received", "Stock-In")}</th><th>{text("Order", "Order")}</th></tr></thead>
+              <thead><tr><th>{text("Barcode Image", "Barcode ছবি")}</th><th>Unit ID</th><th>{text("Product", "পণ্য")}</th><th>{text("Status", "অবস্থা")}</th><th>{text("Created", "তৈরি")}</th><th>{text("Received", "Stock-In")}</th><th>{text("Order", "Order")}</th><th>{text("Actions", "কাজ")}</th></tr></thead>
               <tbody>{units.map((unit) => {
                 const unitProduct = unit.productRef && typeof unit.productRef === "object" ? unit.productRef : null;
                 return <tr key={unit._id || unit.unitId}>
@@ -447,6 +486,12 @@ export default function AdminBarcodeManager({
                   <td>{unit.createdAt ? new Date(unit.createdAt).toLocaleString() : "—"}</td>
                   <td>{unit.receivedAt ? new Date(unit.receivedAt).toLocaleString() : "—"}</td>
                   <td>{unit.orderNumber || "—"}</td>
+                  <td style={{ minWidth:170 }}>
+                    <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+                      <button type="button" style={buttonStyle} onClick={() => printUnitBarcode(unit, unitProduct?.title || selectedProduct.title)}>{text("Print", "Print")}</button>
+                      <button type="button" style={buttonStyle} onClick={() => downloadUnitBarcodePdf(unit, unitProduct?.title || selectedProduct.title)}>{text("Download PDF", "PDF ডাউনলোড")}</button>
+                    </div>
+                  </td>
                 </tr>;
               })}</tbody>
             </table>
