@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import JsBarcode from "jsbarcode";
 import { createPortal } from "react-dom";
+import { PDFDocument, rgb } from "pdf-lib";
+import { drawBanglaText, loadBanglaFont } from "bangla-pdf";
 
 const panelStyle = {
   background: "#fff",
@@ -76,7 +78,46 @@ function createBarcodeSvgMarkup(value, height = 52) {
   return new XMLSerializer().serializeToString(svg);
 }
 
-function downloadUnitBarcodePdf(unit, productTitle) {
+
+let barcodeBanglaFontPromise = null;
+
+function getBarcodeBanglaFont() {
+  if (!barcodeBanglaFontPromise) {
+    const fontUrl = import.meta.env.BASE_URL + "fonts/Kalpurush.ttf";
+    barcodeBanglaFontPromise = fetch(fontUrl)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("Could not load the Bengali PDF font.");
+        }
+        return response.arrayBuffer();
+      })
+      .then((buffer) => loadBanglaFont(new Uint8Array(buffer)))
+      .catch((error) => {
+        barcodeBanglaFontPromise = null;
+        throw error;
+      });
+  }
+  return barcodeBanglaFontPromise;
+}
+
+function triggerBarcodePdfDownload(pdfBytes, filename) {
+  const blob = new Blob([pdfBytes], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
+}
+
+async function downloadUnitBarcodePdf(unit, productTitle) {
+  const font = await getBarcodeBanglaFont();
+  const pdfDoc = await PDFDocument.create();
+  const page = pdfDoc.addPage([300, 170]);
+
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   JsBarcode(svg, unit.unitId, {
     format: "CODE128",
@@ -96,70 +137,80 @@ function downloadUnitBarcodePdf(unit, productTitle) {
   const scale = Math.min(barcodeWidth / sourceWidth, barcodeHeight / sourceHeight);
   const offsetX = (300 - sourceWidth * scale) / 2;
   const offsetY = 58 + (barcodeHeight - sourceHeight * scale) / 2;
-  const commands = [
-    "BT /F1 12 Tf 20 145 Td (" + pdfEscape(productTitle || "PreBotix") + ") Tj ET",
-  ];
+
+  drawBanglaText(page, String(productTitle || "PreBotix"), {
+    font,
+    x: 20,
+    y: 145,
+    size: 12,
+    color: rgb(0, 0, 0),
+    maxWidth: 260,
+    align: "left",
+  });
 
   for (const rect of svg.querySelectorAll("rect")) {
     const fill = (rect.getAttribute("fill") || "").toLowerCase();
     if (fill === "#ffffff" || fill === "white" || fill === "none") continue;
+
     const x = Number(rect.getAttribute("x") || 0);
     const y = Number(rect.getAttribute("y") || 0);
     const width = Number(rect.getAttribute("width") || 0);
     const height = Number(rect.getAttribute("height") || 0);
     if (width <= 0 || height <= 0) continue;
+
     const pdfX = offsetX + x * scale;
     const pdfY = 170 - (offsetY + (y + height) * scale);
-    commands.push(`${pdfX.toFixed(3)} ${pdfY.toFixed(3)} ${(width * scale).toFixed(3)} ${(height * scale).toFixed(3)} re f`);
+
+    page.drawRectangle({
+      x: pdfX,
+      y: pdfY,
+      width: width * scale,
+      height: height * scale,
+      color: rgb(0, 0, 0),
+    });
   }
-  commands.push("BT /F1 11 Tf 20 25 Td (" + pdfEscape(unit.unitId) + ") Tj ET");
-  const stream = commands.join("\n");
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 170] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
-  ];
-  let pdf = "%PDF-1.4\n";
-  const offsets = [0];
-  objects.forEach((object, index) => {
-    offsets.push(pdf.length);
-    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+
+  drawBanglaText(page, String(unit.unitId), {
+    font,
+    x: 20,
+    y: 25,
+    size: 11,
+    color: rgb(0, 0, 0),
+    maxWidth: 260,
+    align: "left",
   });
-  const xrefOffset = pdf.length;
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  offsets.slice(1).forEach((offset) => {
-    pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
-  });
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
-  const blob = new Blob([pdf], { type: "application/pdf" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `${String(unit.unitId).replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
+
+  const pdfBytes = await pdfDoc.save();
+  const filename = String(unit.unitId).replace(/[^a-zA-Z0-9_-]/g, "_") + ".pdf";
+  return triggerBarcodePdfDownload(pdfBytes, filename);
 }
 
 function pdfEscape(value) {
   return String(value || "").replace(/[\\()]/g, "\\$&").replace(/[^\x20-\x7E]/g, "");
 }
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function printUnitBarcode(unit, productTitle) {
   const popup = window.open("", "_blank", "width=520,height=360");
-  if (!popup) return;
+  if (!popup) return false;
   const svgMarkup = createBarcodeSvgMarkup(unit.unitId, 52);
   popup.document.open();
-  popup.document.write(`<!doctype html><html><head><title>${pdfEscape(unit.unitId)}</title><style>
+  popup.document.write(`<!doctype html><html><head><title>${escapeHtml(unit.unitId)}</title><style>
     @page{size:80mm 45mm;margin:3mm}body{font-family:Arial,sans-serif;text-align:center;margin:0;color:#111}
     .title{font-size:12px;font-weight:700;margin:2mm 0}svg{max-width:100%;height:auto;max-height:23mm}
     .unit{font-size:11px;font-weight:700;margin-top:2mm}
-  </style></head><body><div class="title">${pdfEscape(productTitle || "PreBotix")}</div>${svgMarkup}<div class="unit">${pdfEscape(unit.unitId)}</div>
+  </style></head><body><div class="title">${escapeHtml(productTitle || "PreBotix")}</div>${svgMarkup}<div class="unit">${escapeHtml(unit.unitId)}</div>
   <script>window.onload=()=>{window.focus();window.print();};</script></body></html>`);
   popup.document.close();
+  return true;
 }
 
 function statusLabel(status, text) {
@@ -190,9 +241,10 @@ export default function AdminBarcodeManager({
 
   const [selectedId, setSelectedId] = useState(String(initialProductId || ""));
   const [units, setUnits] = useState([]);
-  const [groupCode, setGroupCode] = useState("");
+  const [barcodeViewTab, setBarcodeViewTab] = useState("products");
+  const [outputUnits, setOutputUnits] = useState([]);
+  const [loadingOutputUnits, setLoadingOutputUnits] = useState(false);
   const [loadingUnits, setLoadingUnits] = useState(false);
-  const [savingGroupCode, setSavingGroupCode] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scannerValue, setScannerValue] = useState("");
   const [printBatch, setPrintBatch] = useState([]);
@@ -219,13 +271,42 @@ export default function AdminBarcodeManager({
     try {
       const data = await request(`/barcode/products/${encodeURIComponent(productId)}/units`);
       setUnits(Array.isArray(data.units) ? data.units : []);
-      setGroupCode(data.product?.barcodeGroupCode || data.group?.code || "");
     } catch (error) {
       if (!silent) notify("error", error.message || "Could not load barcode inventory.");
     } finally {
       if (!silent) setLoadingUnits(false);
     }
   }, [request, notify]);
+
+  const loadOutputUnits = useCallback(async (silent = false) => {
+    if (!silent) setLoadingOutputUnits(true);
+    try {
+      const data = await request("/barcode/labels/output");
+      setOutputUnits(Array.isArray(data.units) ? data.units : []);
+    } catch (error) {
+      if (!silent) notify("error", error.message || "Could not load barcode print/download history.");
+    } finally {
+      if (!silent) setLoadingOutputUnits(false);
+    }
+  }, [request, notify]);
+
+  const recordOutput = useCallback(async (unitIds, method) => {
+    if (!Array.isArray(unitIds) || !unitIds.length) return false;
+    try {
+      await request("/barcode/labels/output", {
+        method: "POST",
+        body: JSON.stringify({ unitIds, method }),
+      });
+      await loadOutputUnits(true);
+      return true;
+    } catch (error) {
+      notify(
+        "error",
+        `Output action was initiated, but its audit record failed: ${error.message || "Unknown error"}`
+      );
+      return false;
+    }
+  }, [request, loadOutputUnits, notify]);
 
   useEffect(() => {
     if (!initialProductId) return;
@@ -238,33 +319,6 @@ export default function AdminBarcodeManager({
     void loadUnits(initialProductId);
   }, [initialProductId, loadUnits]);
 
-  const saveGroupCode = async () => {
-    if (!selectedProduct || savingGroupCode) return;
-    const value = groupCode.trim().toUpperCase();
-    if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(value) || value.length > 72) {
-      notify("error", text(
-        "Use 1–72 uppercase letters/numbers separated by hyphens.",
-        "১–৭২ অক্ষরের বড় হাতের ইংরেজি অক্ষর/সংখ্যা ও hyphen ব্যবহার করুন।"
-      ));
-      return;
-    }
-    setSavingGroupCode(true);
-    try {
-      const data = await request(`/barcode/products/${encodeURIComponent(selectedProduct.id)}/group-code`, {
-        method: "PATCH",
-        body: JSON.stringify({ barcodeGroupCode: value }),
-      });
-      notify("success", text(
-        `Group code saved. ${data.groupedProductCount || 1} product(s) now share this group.`,
-        `Group code সংরক্ষিত। ${data.groupedProductCount || 1}টি Product এখন একই Group-এ।`
-      ));
-      await loadUnits(selectedProduct.id, true);
-    } catch (error) {
-      notify("error", error.message || "Could not save product group code.");
-    } finally {
-      setSavingGroupCode(false);
-    }
-  };
 
   const scanUnit = async (event) => {
     event?.preventDefault();
@@ -289,7 +343,127 @@ export default function AdminBarcodeManager({
   };
 
   const printLabel = () => {
-    if (printBatch.length) window.print();
+    if (!printBatch.length) return;
+    try {
+      window.print();
+      void recordOutput(printBatch.map((unit) => unit.unitId), "printed");
+    } catch (error) {
+      notify("error", error.message || "Could not open the print dialog.");
+    }
+  };
+
+  const downloadA4BatchPdf = async () => {
+    if (!printBatch.length) return;
+
+    try {
+      const font = await getBarcodeBanglaFont();
+      const pdfDoc = await PDFDocument.create();
+
+      const mmToPt = (value) => value * 72 / 25.4;
+      const pageWidth = 595.28;
+      const pageHeight = 841.89;
+      const gap = mmToPt(sheetGap);
+      const pageMargin = mmToPt(7);
+      const inset = pageMargin + mmToPt(sheetInset);
+      const usableWidth = pageWidth - pageMargin * 2;
+      const usableHeight = pageHeight - pageMargin * 2;
+      const cellWidth = (usableWidth - mmToPt(sheetInset) * 2 - gap * (sheetColumns - 1)) / sheetColumns;
+      const cellHeight = (usableHeight - mmToPt(sheetInset) * 2 - gap * (sheetRows - 1)) / sheetRows;
+
+      for (const batchPage of printPages) {
+        const page = pdfDoc.addPage([pageWidth, pageHeight]);
+
+        for (let index = 0; index < batchPage.length; index += 1) {
+          const unit = batchPage[index];
+          const column = index % sheetColumns;
+          const row = Math.floor(index / sheetColumns);
+          const x = inset + column * (cellWidth + gap);
+          const y = pageHeight - inset - (row + 1) * cellHeight - row * gap;
+          const innerPadding = mmToPt(1.5);
+
+          page.drawRectangle({
+            x,
+            y,
+            width: cellWidth,
+            height: cellHeight,
+            borderColor: rgb(0, 0, 0),
+            borderWidth: 0.35,
+          });
+
+          const title = String(unit.labelTitle || unit.productTitle || "PreBotix").slice(0, 80);
+          const titleY = y + cellHeight - mmToPt(5);
+
+          drawBanglaText(page, title, {
+            font,
+            x: x + innerPadding,
+            y: titleY,
+            size: 7,
+            color: rgb(0, 0, 0),
+            maxWidth: Math.max(1, cellWidth - innerPadding * 2),
+            align: "center",
+          });
+
+          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          JsBarcode(svg, unit.unitId, {
+            format: "CODE128",
+            displayValue: false,
+            height: 42,
+            width: 1.5,
+            margin: 10,
+            background: "#ffffff",
+            lineColor: "#111827",
+          });
+
+          const viewBox = (svg.getAttribute("viewBox") || "0 0 300 62").split(/\s+/).map(Number);
+          const sourceWidth = viewBox[2] || 300;
+          const sourceHeight = viewBox[3] || 62;
+          const maxBarcodeWidth = cellWidth - innerPadding * 2;
+          const maxBarcodeHeight = Math.min(cellHeight * 0.48, mmToPt(16));
+          const scale = Math.min(maxBarcodeWidth / sourceWidth, maxBarcodeHeight / sourceHeight);
+          const barcodeWidth = sourceWidth * scale;
+          const barcodeHeight = sourceHeight * scale;
+          const barcodeX = x + (cellWidth - barcodeWidth) / 2;
+          const barcodeY = y + (cellHeight - barcodeHeight) / 2 - mmToPt(1);
+
+          for (const rect of svg.querySelectorAll("rect")) {
+            const fill = (rect.getAttribute("fill") || "").toLowerCase();
+            if (fill === "#ffffff" || fill === "white" || fill === "none") continue;
+
+            const rx = Number(rect.getAttribute("x") || 0);
+            const ry = Number(rect.getAttribute("y") || 0);
+            const rw = Number(rect.getAttribute("width") || 0);
+            const rh = Number(rect.getAttribute("height") || 0);
+            if (rw <= 0 || rh <= 0) continue;
+
+            const pdfY = barcodeY + (sourceHeight - ry - rh) * scale;
+            page.drawRectangle({
+              x: barcodeX + rx * scale,
+              y: pdfY,
+              width: rw * scale,
+              height: rh * scale,
+              color: rgb(0, 0, 0),
+            });
+          }
+
+          drawBanglaText(page, String(unit.unitId), {
+            font,
+            x: x + innerPadding,
+            y: y + mmToPt(2.3),
+            size: 6.5,
+            color: rgb(0, 0, 0),
+            maxWidth: Math.max(1, cellWidth - innerPadding * 2),
+            align: "center",
+          });
+        }
+      }
+
+      const pdfBytes = await pdfDoc.save();
+      const filename = "PreBotix-A4-Barcodes-" + new Date().toISOString().slice(0, 10) + ".pdf";
+      triggerBarcodePdfDownload(pdfBytes, filename);
+      void recordOutput(printBatch.map((unit) => unit.unitId), "downloaded");
+    } catch (error) {
+      notify("error", error.message || "Could not generate the A4 barcode PDF.");
+    }
   };
 
   const filteredBatchProducts = ownProducts.filter((product) => {
@@ -335,7 +509,7 @@ export default function AdminBarcodeManager({
       if (selectedProduct) await loadUnits(selectedProduct.id, true);
       notify("success", text(
         `${data.units.length} unique labels created. Ready for A4 printing.`,
-        `${data.units.length}টি ইউনিক Label তৈরি হয়েছে। A4 Print-এর জন্য প্রস্তুত।`
+        `${data.units.length}টি ইউনিক Unit Label তৈরি হয়েছে। A4 প্রিন্টের জন্য প্রস্তুত।`
       ));
     } catch (error) {
       notify("error", error.message || "Could not create the barcode batch.");
@@ -369,11 +543,17 @@ export default function AdminBarcodeManager({
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:12, flexWrap:"wrap", marginBottom:14 }}>
         <div>
           <h3 style={{ margin:0, fontSize:18, color:"#0f172a" }}>{text("Barcode Inventory", "Barcode Inventory")}</h3>
-          <p style={{ margin:"5px 0 0", color:"#64748b", fontSize:12 }}>{text("Product group, individual unit labels and warehouse status", "Product Group, প্রতিটি Unit-এর Barcode ও Warehouse Status")}</p>
+          <p style={{ margin:"5px 0 0", color:"#64748b", fontSize:12 }}>{text("Product-specific physical unit labels and warehouse status", "প্রতিটি Product-এর Physical Unit Label ও Warehouse Status")}</p>
         </div>
         <button type="button" style={buttonStyle} onClick={onClose}>{text("Close", "বন্ধ করুন")}</button>
       </div>
 
+      <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:14 }}>
+        <button type="button" style={barcodeViewTab === "products" ? primaryStyle : buttonStyle} onClick={() => setBarcodeViewTab("products")}>{text("Product Barcodes", "Product Barcode")}</button>
+        <button type="button" style={barcodeViewTab === "outputs" ? primaryStyle : buttonStyle} onClick={() => { setBarcodeViewTab("outputs"); void loadOutputUnits(); }}>{text("Print / PDF History", "Print / PDF History")}</button>
+      </div>
+
+      {barcodeViewTab === "products" ? <>
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:12 }}>
         <div>
           <label htmlFor="barcode-product-select" style={{ display:"block", fontWeight:700, fontSize:13, marginBottom:7 }}>{text("Product", "পণ্য")}</label>
@@ -386,15 +566,8 @@ export default function AdminBarcodeManager({
             if (nextId) void loadUnits(nextId);
           }} style={inputStyle}>
             <option value="">{text("Choose a product...", "পণ্য নির্বাচন করুন...")}</option>
-            {ownProducts.map((product) => <option key={product._id || product.id} value={product.id}>#{product.id} — {product.title}</option>)}
+            {ownProducts.map((product) => <option key={product._id || product.id} value={product.id}>#{product.id} â€” {product.title}</option>)}
           </select>
-        </div>
-        <div>
-          <label htmlFor="barcode-group-code" style={{ display:"block", fontWeight:700, fontSize:13, marginBottom:7 }}>{text("Product Group Code", "Product Group Code")}</label>
-          <div style={{ display:"flex", gap:7 }}>
-            <input id="barcode-group-code" value={groupCode} onChange={(event) => setGroupCode(event.target.value.toUpperCase())} maxLength={72} placeholder="ARD-UNO-R3-SMD-CH340" style={inputStyle} />
-            <button type="button" style={buttonStyle} disabled={!selectedProduct || savingGroupCode} onClick={saveGroupCode}>{savingGroupCode ? "..." : text("Save", "Save")}</button>
-          </div>
         </div>
       </div>
 
@@ -436,14 +609,14 @@ export default function AdminBarcodeManager({
           <table style={{ width:"100%", borderCollapse:"collapse", fontSize:12 }}>
             <thead><tr style={{ position:"sticky", top:0, background:"#f1f5f9", zIndex:1 }}><th style={{ textAlign:"left", padding:8 }}>{text("Product", "পণ্য")}</th><th style={{ textAlign:"right", padding:8, width:110 }}>{text("Quantity", "পরিমাণ")}</th></tr></thead>
             <tbody>{filteredBatchProducts.map((product) => <tr key={product._id || product.id} style={{ borderTop:"1px solid #e2e8f0" }}>
-              <td style={{ padding:8, minWidth:0 }}><div style={{ fontWeight:700, color:"#0f172a" }}>#{product.id} — {product.title}</div><div style={{ color:"#64748b", fontSize:10 }}>{product.category || ""}</div></td>
+              <td style={{ padding:8, minWidth:0 }}><div style={{ fontWeight:700, color:"#0f172a" }}>#{product.id} â€” {product.title}</div><div style={{ color:"#64748b", fontSize:10 }}>{product.category || ""}</div></td>
               <td style={{ padding:8 }}><input aria-label={`${product.title} print quantity`} type="number" min="0" max="500" step="1" value={batchQuantities[product.id] ?? 0} onChange={(event) => setBatchQuantities((current) => ({ ...current, [product.id]: Math.min(500, Math.max(0, Math.floor(Number(event.target.value) || 0))) }))} style={{ ...inputStyle, textAlign:"right", padding:"7px 8px" }} /></td>
             </tr>)}</tbody>
           </table>
           {filteredBatchProducts.length === 0 && <p style={{ padding:12, color:"#64748b", fontSize:12 }}>{text("No matching products.", "কোনো Product পাওয়া যায়নি।")}</p>}
         </div>
         <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:9, flexWrap:"wrap", marginTop:11 }}>
-          <span style={{ color:"#64748b", fontSize:11 }}>{text("Default: 3 columns × 8 rows (24 stickers per A4). Each sticker has an equal gap and border cut-line.", "Default: ৩ Column × ৮ Row (প্রতি A4-এ ২৪টি Sticker)। প্রতিটি ঘরে সমান Gap ও Border Cut-line থাকবে।")}</span>
+          <span style={{ color:"#64748b", fontSize:11 }}>{text("Default: 3 columns × 8 rows (24 stickers per A4). Each sticker has an equal gap and border cut-line.", "ডিফল্ট: ৩ Column × ৮ Row (প্রতি A4-এ ২৪টি Sticker)। প্রতিটি Sticker-এর মাঝে সমান Gap ও Border Cut-line থাকবে।")}</span>
           <button type="button" style={primaryStyle} disabled={batchGenerating || requestedBatchTotal < 1} onClick={generateBulkLabels}>{batchGenerating ? text("Generating batch...", "Batch তৈরি হচ্ছে...") : text("Generate Selected & Prepare A4", "নির্বাচিত Barcode তৈরি করুন")}</button>
         </div>
       </div>
@@ -455,7 +628,10 @@ export default function AdminBarcodeManager({
         <p style={{ margin:"6px 0 10px", color:"#334155", fontSize:12 }}>
           {printBatch.length} {text("labels", "টি Label")} · {printPages.length} {text("A4 page(s)", "টি A4 Page")} · {sheetColumns} × {sheetRows} {text("grid", "Sticker Grid")}
         </p>
-        <button type="button" style={primaryStyle} onClick={printLabel}>{text("Print A4 Sticker Sheet", "A4 Sticker Sheet Print করুন")}</button>
+        <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+          <button type="button" style={primaryStyle} onClick={printLabel}>{text("Print A4 Sticker Sheet", "A4 Sticker Sheet Print করুন")}</button>
+          <button type="button" style={buttonStyle} onClick={downloadA4BatchPdf}>{text("Download PDF", "PDF ডাউনলোড")}</button>
+        </div>
       </div>}
 
       {selectedProduct && <>
@@ -470,10 +646,10 @@ export default function AdminBarcodeManager({
 
         <div style={{ marginTop:20 }}>
           <div style={{ display:"flex", justifyContent:"space-between", gap:8, flexWrap:"wrap", marginBottom:9 }}>
-            <strong style={{ fontSize:14 }}>{text("Group Unit Barcode List", "Group Unit Barcode List")}</strong>
+            <strong style={{ fontSize:14 }}>{text("Product Unit Barcode List", "Product Unit Barcode List")}</strong>
             <span style={{ fontSize:12, color:"#64748b" }}>{units.length} {text("units", "টি ইউনিট")}</span>
           </div>
-          {loadingUnits ? <p style={{ color:"#64748b", fontSize:13 }}>{text("Loading inventory...", "Inventory লোড হচ্ছে...")}</p> : units.length === 0 ? <p style={{ padding:16, background:"#f8fafc", borderRadius:8, color:"#64748b", fontSize:13 }}>{text("No unit labels have been generated for this group.", "এই Group-এর কোনো Unit Barcode এখনো তৈরি হয়নি।")}</p> : <div style={{ overflowX:"auto" }}>
+          {loadingUnits ? <p style={{ color:"#64748b", fontSize:13 }}>{text("Loading inventory...", "Inventory লোড হচ্ছে...")}</p> : units.length === 0 ? <p style={{ padding:16, background:"#f8fafc", borderRadius:8, color:"#64748b", fontSize:13 }}>{text("No unit labels have been generated for this product.", "এই Product-এর জন্য এখনও কোনো Unit Label তৈরি করা হয়নি।")}</p> : <div style={{ overflowX:"auto" }}>
             <table className="barcode-unit-table">
               <thead><tr><th>{text("Barcode Image", "Barcode ছবি")}</th><th>Unit ID</th><th>{text("Product", "পণ্য")}</th><th>{text("Status", "অবস্থা")}</th><th>{text("Created", "তৈরি")}</th><th>{text("Received", "Stock-In")}</th><th>{text("Order", "Order")}</th><th>{text("Actions", "কাজ")}</th></tr></thead>
               <tbody>{units.map((unit) => {
@@ -483,13 +659,31 @@ export default function AdminBarcodeManager({
                   <td style={{ fontWeight:750, overflowWrap:"anywhere", minWidth:170 }}>{unit.unitId}</td>
                   <td style={{ minWidth:180 }}>{unitProduct?.title || selectedProduct.title}</td>
                   <td><span style={{ display:"inline-block", padding:"4px 7px", borderRadius:20, fontSize:11, fontWeight:750, background:unit.status === "in_stock" ? "#dcfce7" : unit.status === "reserved" ? "#fef3c7" : unit.status === "sold" ? "#dbeafe" : "#f1f5f9", color:unit.status === "in_stock" ? "#166534" : unit.status === "reserved" ? "#92400e" : unit.status === "sold" ? "#1d4ed8" : "#475569" }}>{statusLabel(unit.status, text)}</span></td>
-                  <td>{unit.createdAt ? new Date(unit.createdAt).toLocaleString() : "—"}</td>
-                  <td>{unit.receivedAt ? new Date(unit.receivedAt).toLocaleString() : "—"}</td>
-                  <td>{unit.orderNumber || "—"}</td>
+                  <td>{unit.createdAt ? new Date(unit.createdAt).toLocaleString() : "â€”"}</td>
+                  <td>{unit.receivedAt ? new Date(unit.receivedAt).toLocaleString() : "â€”"}</td>
+                  <td>{unit.orderNumber || "â€”"}</td>
                   <td style={{ minWidth:170 }}>
                     <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
-                      <button type="button" style={buttonStyle} onClick={() => printUnitBarcode(unit, unitProduct?.title || selectedProduct.title)}>{text("Print", "Print")}</button>
-                      <button type="button" style={buttonStyle} onClick={() => downloadUnitBarcodePdf(unit, unitProduct?.title || selectedProduct.title)}>{text("Download PDF", "PDF ডাউনলোড")}</button>
+                      <button type="button" style={buttonStyle} onClick={() => {
+                        try {
+                          if (printUnitBarcode(unit, unitProduct?.title || selectedProduct.title)) {
+                            void recordOutput([unit.unitId], "printed");
+                          } else {
+                            notify("error", "The print popup was blocked. Allow popups and try again.");
+                          }
+                        } catch (error) {
+                          notify("error", error.message || "Could not open the unit print window.");
+                        }
+                      }}>{text("Print", "Print")}</button>
+                      <button type="button" style={buttonStyle} onClick={async () => {
+                        try {
+                          if (await downloadUnitBarcodePdf(unit, unitProduct?.title || selectedProduct.title)) {
+                            void recordOutput([unit.unitId], "downloaded");
+                          }
+                        } catch (error) {
+                          notify("error", error.message || "Could not generate the unit PDF.");
+                        }
+                      }}>{text("Download PDF", "PDF ডাউনলোড")}</button>
                     </div>
                   </td>
                 </tr>;
@@ -499,13 +693,34 @@ export default function AdminBarcodeManager({
         </div>
       </>}
 
-      {!selectedProduct && <p style={{ marginTop:14, color:"#64748b", fontSize:13 }}>{text("Select a product to manage its barcode group.", "Barcode Group পরিচালনার জন্য Product নির্বাচন করুন।")}</p>}
+      {!selectedProduct && <p style={{ marginTop:14, color:"#64748b", fontSize:13 }}>{text("Select a product to manage its physical unit barcodes.", "Physical Unit Barcode পরিচালনা করতে একটি Product নির্বাচন করুন।")}</p>}
 
       <div style={{ marginTop:16, padding:11, borderRadius:8, background:"#fffbeb", color:"#92400e", fontSize:12, lineHeight:1.6 }}>
         <strong>{text("Important:", "গুরুত্বপূর্ণ:")}</strong> {text("Label creation does not increase Product.stock. First scan changes a label_created unit to in_stock. Order checkout reserves in-stock units; order packing verifies those reserved units. A unit becomes Sold only when its order is delivered.", "Barcode Label তৈরি করলে Product.stock বাড়ে না। প্রথম Scan-এ label_created Unit in_stock হয়। Order Checkout-এ In-stock Unit reserve হয়; packing-এ সেই reserved Unit verify হয়। Order Delivered হলে Unit Sold হয়।")}
       </div>
 
-      {printBatch.length > 0 && createPortal(
+      </> : <div style={{ marginTop:10 }}>
+        <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, flexWrap:"wrap", marginBottom:10 }}>
+          <strong style={{ fontSize:14 }}>{text("Print / PDF Actions", "প্রিন্ট / PDF অ্যাকশন")}</strong>
+          <button type="button" style={buttonStyle} onClick={() => void loadOutputUnits()} disabled={loadingOutputUnits}>{loadingOutputUnits ? text("Loading...", "লোড হচ্ছে...") : text("Refresh", "রিফ্রেশ")}</button>
+        </div>
+        {loadingOutputUnits ? <p style={{ color:"#64748b", fontSize:13 }}>{text("Loading output history...", "Output History লোড হচ্ছে...")}</p> : outputUnits.length === 0 ? <p style={{ padding:16, background:"#f8fafc", borderRadius:8, color:"#64748b", fontSize:13 }}>{text("No barcode print or PDF download actions have been recorded yet.", "এখনও কোনো Barcode Print বা PDF Download Action রেকর্ড করা হয়নি।")}</p> : <div style={{ overflowX:"auto" }}>
+          <table className="barcode-unit-table">
+            <thead><tr><th>Unit ID</th><th>{text("Product ID", "Product ID")}</th><th>{text("Product", "পণ্য")}</th><th>{text("Output", "ধরন")}</th><th>{text("Output Date", "তারিখ")}</th><th>{text("Current Status", "বর্তমান অবস্থা")}</th><th>{text("Order", "Order")}</th></tr></thead>
+            <tbody>{outputUnits.map((unit) => <tr key={unit.unitId}>
+              <td style={{ fontWeight:750, overflowWrap:"anywhere" }}>{unit.unitId}</td>
+              <td>{unit.productId}</td>
+              <td>{unit.productTitle}</td>
+              <td>{unit.outputMethod === "printed" ? text("Print Initiated", "Print শুরু করা হয়েছে") : text("PDF Download Initiated", "PDF Download শুরু করা হয়েছে")}</td>
+              <td>{unit.outputAt ? new Date(unit.outputAt).toLocaleString() : "â€”"}</td>
+              <td>{statusLabel(unit.status, text)}</td>
+              <td>{unit.orderNumber || "â€”"}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+      </div>}
+
+      {barcodeViewTab === "products" && printBatch.length > 0 && createPortal(
         <div className="barcode-print-root">
           {printPages.map((page, pageIndex) => (
             <div

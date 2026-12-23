@@ -300,6 +300,8 @@ export default function ModeratorDashboard({
   }, [tab]);
 
   const [orders, setOrders] = useState(() => readModeratorListCache("prebotix-moderator-orders-v1"));
+  const [orderBarcodeValues, setOrderBarcodeValues] = useState({});
+  const [scanningBarcodeOrderId, setScanningBarcodeOrderId] = useState("");
   const [orderHistory, setOrderHistory] = useState(() => readModeratorListCache("prebotix-moderator-history-v1"));
   const [messages, setMessages] = useState(() => readModeratorListCache("prebotix-moderator-messages-v1"));
   const [todayAttendance, setTodayAttendance] = useState(() => readModeratorAttendanceCache()?.todayAttendance ?? null);
@@ -719,6 +721,32 @@ export default function ModeratorDashboard({
       );
     } finally {
       setHistoryActionId("");
+    }
+  }
+
+  // -------------------- Physical Order Barcode Verification --------------------
+
+  async function scanOrderUnitBarcode(event, order) {
+    event?.preventDefault();
+    const orderId = idOf(order);
+    const unitId = String(orderBarcodeValues[orderId] || "").trim();
+    if (!orderId || !unitId || scanningBarcodeOrderId) return;
+
+    setScanningBarcodeOrderId(orderId);
+    setError("");
+    setNotice("");
+    try {
+      const data = await request("/orders/barcode/scan", {
+        method: "POST",
+        body: JSON.stringify({ orderId, unitId }),
+      });
+      setOrderBarcodeValues((current) => ({ ...current, [orderId]: "" }));
+      setNotice(data.message || t("Physical unit verified.", "Physical Unit যাচাই হয়েছে।"));
+      await loadOrders({ silent: true });
+    } catch (err) {
+      setError(err.message || t("Could not verify this physical unit.", "Physical Unit যাচাই করা যায়নি।"));
+    } finally {
+      setScanningBarcodeOrderId("");
     }
   }
 
@@ -1682,6 +1710,35 @@ export default function ModeratorDashboard({
                                 flexWrap: "wrap",
                               }}
                             >
+                              {status === "confirmed" && order?.barcodeVerification?.required === true && (
+                                <form
+                                  onSubmit={(event) => scanOrderUnitBarcode(event, order)}
+                                  style={{ display: "flex", gap: 6, flexWrap: "wrap", width: "100%" }}
+                                >
+                                  <input
+                                    value={orderBarcodeValues[orderId] || ""}
+                                    onChange={(event) => setOrderBarcodeValues((current) => ({ ...current, [orderId]: event.target.value }))}
+                                    placeholder={t("Scan physical Unit ID", "Physical Unit ID scan করুন")}
+                                    autoComplete="off"
+                                    aria-label={t("Scan physical unit barcode for this order", "এই Order-এর Physical Unit Barcode scan করুন")}
+                                    style={{ ...inputStyle, flex: "1 1 180px", minWidth: 150 }}
+                                  />
+                                  <button
+                                    type="submit"
+                                    style={successButton}
+                                    disabled={!String(orderBarcodeValues[orderId] || "").trim() || scanningBarcodeOrderId === orderId}
+                                  >
+                                    {scanningBarcodeOrderId === orderId ? t("Checking...", "যাচাই হচ্ছে...") : t("Verify Unit", "Unit Verify")}
+                                  </button>
+                                  <small style={{ width: "100%", color: "#6b7280", fontSize: 11 }}>
+                                    {t(
+                                      `Physically verified ${order.barcodeVerification.scannedUnitCount || 0} / ${order.barcodeVerification.requiredUnitCount || 0} units`,
+                                      `Physical যাচাই ${order.barcodeVerification.scannedUnitCount || 0} / ${order.barcodeVerification.requiredUnitCount || 0} ইউনিট`
+                                    )}
+                                  </small>
+                                </form>
+                              )}
+
                               {status === "pending" && (
                                 <button
                                   type="button"
