@@ -185,10 +185,6 @@ async function downloadUnitBarcodePdf(unit, productTitle) {
   return triggerBarcodePdfDownload(pdfBytes, filename);
 }
 
-function pdfEscape(value) {
-  return String(value || "").replace(/[\\()]/g, "\\$&").replace(/[^\x20-\x7E]/g, "");
-}
-
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -257,6 +253,7 @@ export default function AdminBarcodeManager({
   const [sheetInset, setSheetInset] = useState(0);
   const [notice, setNotice] = useState(null);
   const scannerRef = useRef(null);
+  const unitsRequestRef = useRef(0);
 
   const selectedProduct = useMemo(
     () => ownProducts.find((product) => String(product.id) === String(selectedId)) || null,
@@ -267,14 +264,24 @@ export default function AdminBarcodeManager({
 
   const loadUnits = useCallback(async (productId, silent = false) => {
     if (!productId) return;
+
+    const requestId = ++unitsRequestRef.current;
+
     if (!silent) setLoadingUnits(true);
     try {
       const data = await request(`/barcode/products/${encodeURIComponent(productId)}/units`);
+
+      if (requestId !== unitsRequestRef.current) return;
+
       setUnits(Array.isArray(data.units) ? data.units : []);
     } catch (error) {
-      if (!silent) notify("error", error.message || "Could not load barcode inventory.");
+      if (requestId === unitsRequestRef.current && !silent) {
+        notify("error", error.message || "Could not load barcode inventory.");
+      }
     } finally {
-      if (!silent) setLoadingUnits(false);
+      if (requestId === unitsRequestRef.current && !silent) {
+        setLoadingUnits(false);
+      }
     }
   }, [request, notify]);
 
@@ -559,6 +566,7 @@ export default function AdminBarcodeManager({
           <label htmlFor="barcode-product-select" style={{ display:"block", fontWeight:700, fontSize:13, marginBottom:7 }}>{text("Product", "পণ্য")}</label>
           <select id="barcode-product-select" value={selectedId} onChange={(event) => {
             const nextId = event.target.value;
+            ++unitsRequestRef.current;
             setSelectedId(nextId);
             setUnits([]);
             setPrintBatch([]);
