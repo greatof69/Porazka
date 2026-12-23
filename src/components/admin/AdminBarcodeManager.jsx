@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import JsBarcode from "jsbarcode";
+import { createPortal } from "react-dom";
 
 const panelStyle = {
   background: "#fff",
@@ -97,7 +98,14 @@ export default function AdminBarcodeManager({
   const [savingGroupCode, setSavingGroupCode] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scannerValue, setScannerValue] = useState("");
-  const [printUnit, setPrintUnit] = useState(null);
+  const [printBatch, setPrintBatch] = useState([]);
+  const [batchQuantities, setBatchQuantities] = useState({});
+  const [batchSearch, setBatchSearch] = useState("");
+  const [batchGenerating, setBatchGenerating] = useState(false);
+  const [sheetColumns, setSheetColumns] = useState(3);
+  const [sheetRows, setSheetRows] = useState(8);
+  const [sheetGap, setSheetGap] = useState(2);
+  const [sheetInset, setSheetInset] = useState(0);
   const [notice, setNotice] = useState(null);
   const scannerRef = useRef(null);
 
@@ -127,9 +135,11 @@ export default function AdminBarcodeManager({
 
   useEffect(() => {
     if (!initialProductId) return;
+    // Synchronize an externally selected product when the admin opens this manager from a product action.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedId(String(initialProductId));
     setUnits([]);
-    setPrintUnit(null);
+    setPrintBatch([]);
     setNotice(null);
     void loadUnits(initialProductId);
   }, [initialProductId, loadUnits]);
@@ -191,7 +201,11 @@ export default function AdminBarcodeManager({
     try {
       const data = await request(`/barcode/products/${encodeURIComponent(selectedProduct.id)}/labels`, { method: "POST" });
       if (!data.unit?.unitId) throw new Error("The server did not return a valid Unit ID.");
-      setPrintUnit({ ...data.unit, labelTitle: labelTitle || selectedProduct.title, productTitle: selectedProduct.title });
+      setPrintBatch([{
+        ...data.unit,
+        labelTitle: labelTitle || selectedProduct.title,
+        productTitle: selectedProduct.title,
+      }]);
       await loadUnits(selectedProduct.id, true);
       notify("success", text(
         "One unique unit barcode was created. Warehouse stock was not increased.",
@@ -227,7 +241,59 @@ export default function AdminBarcodeManager({
   };
 
   const printLabel = () => {
-    if (printUnit?.unitId) window.print();
+    if (printBatch.length) window.print();
+  };
+
+  const filteredBatchProducts = ownProducts.filter((product) => {
+    const query = batchSearch.trim().toLowerCase();
+    return !query || String(product.title || "").toLowerCase().includes(query) ||
+      String(product.id || "").includes(query);
+  });
+
+  const requestedBatchItems = ownProducts
+    .map((product) => ({
+      productId: Number(product.id),
+      quantity: Number(batchQuantities[product.id] || 0),
+    }))
+    .filter((item) => item.quantity > 0);
+  const requestedBatchTotal = requestedBatchItems.reduce((sum, item) => sum + item.quantity, 0);
+  const labelsPerPage = Math.max(1, sheetColumns * sheetRows);
+  const printPages = [];
+  for (let index = 0; index < printBatch.length; index += labelsPerPage) {
+    printPages.push(printBatch.slice(index, index + labelsPerPage));
+  }
+
+  const generateBulkLabels = async () => {
+    if (batchGenerating || !requestedBatchItems.length) return;
+    if (requestedBatchItems.length > 20 || requestedBatchTotal > 500) {
+      notify("error", text(
+        "A batch supports up to 20 products and 500 labels in total.",
+        "একটি Batch-এ সর্বোচ্চ ২০টি Product এবং মোট ৫০০টি Label তৈরি করা যাবে।"
+      ));
+      return;
+    }
+    setBatchGenerating(true);
+    setNotice(null);
+    try {
+      const data = await request("/barcode/labels/bulk", {
+        method: "POST",
+        body: JSON.stringify({ items: requestedBatchItems }),
+      });
+      if (!Array.isArray(data.units) || data.units.length !== requestedBatchTotal) {
+        throw new Error("The server returned an incomplete barcode batch.");
+      }
+      setPrintBatch(data.units);
+      setBatchQuantities({});
+      if (selectedProduct) await loadUnits(selectedProduct.id, true);
+      notify("success", text(
+        `${data.units.length} unique labels created. Ready for A4 printing.`,
+        `${data.units.length}টি ইউনিক Label তৈরি হয়েছে। A4 Print-এর জন্য প্রস্তুত।`
+      ));
+    } catch (error) {
+      notify("error", error.message || "Could not create the barcode batch.");
+    } finally {
+      setBatchGenerating(false);
+    }
   };
 
   return (
@@ -238,11 +304,17 @@ export default function AdminBarcodeManager({
         .barcode-unit-table th { background:#f8fafc; color:#475569; }
         .barcode-print-root { display:none; }
         @media print {
-          @page { size:80mm 50mm; margin:3mm; }
-          body * { visibility:hidden !important; }
-          .barcode-print-root,.barcode-print-root * { visibility:visible !important; }
-          .barcode-print-root { display:block !important; position:absolute !important; left:0 !important; top:0 !important; width:74mm !important; padding:2mm !important; color:#000 !important; background:#fff !important; font-family:Arial,sans-serif !important; }
-          .barcode-print-root svg { max-width:100%; height:auto; }
+          @page { size:A4 portrait; margin:7mm; }
+          html,body { width:210mm !important; margin:0 !important; padding:0 !important; background:#fff !important; }
+          body > *:not(.barcode-print-root) { display:none !important; }
+          .barcode-print-root { display:block !important; position:static !important; width:196mm !important; margin:0 !important; padding:0 !important; color:#000 !important; background:#fff !important; font-family:Arial,sans-serif !important; }
+          .barcode-a4-page { width:196mm !important; height:283mm !important; display:grid !important; box-sizing:border-box !important; page-break-after:always !important; break-after:page !important; }
+          .barcode-a4-page:last-child { page-break-after:auto !important; break-after:auto !important; }
+          .barcode-sticker { min-width:0 !important; min-height:0 !important; overflow:hidden !important; box-sizing:border-box !important; border:0.25mm solid #222 !important; padding:1.5mm !important; display:flex !important; flex-direction:column !important; justify-content:center !important; align-items:center !important; background:#fff !important; break-inside:avoid !important; }
+          .barcode-sticker-empty { border:0 !important; }
+          .barcode-sticker svg { display:block !important; width:100% !important; max-width:100% !important; max-height:15mm !important; height:auto !important; }
+          .barcode-sticker-title { width:100% !important; font-size:7.5pt !important; line-height:1.1 !important; font-weight:700 !important; text-align:center !important; overflow:hidden !important; }
+          .barcode-sticker-unit { width:100% !important; font-size:6.5pt !important; line-height:1.1 !important; font-weight:700 !important; text-align:center !important; overflow-wrap:anywhere !important; }
         }
       `}</style>
 
@@ -261,7 +333,7 @@ export default function AdminBarcodeManager({
             const nextId = event.target.value;
             setSelectedId(nextId);
             setUnits([]);
-            setPrintUnit(null);
+            setPrintBatch([]);
             setNotice(null);
             if (nextId) void loadUnits(nextId);
           }} style={inputStyle}>
@@ -277,6 +349,66 @@ export default function AdminBarcodeManager({
           </div>
         </div>
       </div>
+
+      <div style={{ marginTop:16, padding:14, border:"1px solid #cbd5e1", borderRadius:11, background:"#f8fafc" }}>
+        <div style={{ display:"flex", justifyContent:"space-between", gap:10, flexWrap:"wrap", alignItems:"center" }}>
+          <div>
+            <strong style={{ color:"#0f172a", fontSize:14 }}>{text("Bulk A4 Sticker Printing", "একসঙ্গে A4 Sticker Print")}</strong>
+            <p style={{ margin:"4px 0 0", color:"#64748b", fontSize:11 }}>{text("Set a separate quantity for each product. Leave 0 for products you do not want.", "প্রতিটি Product-এর Quantity আলাদা দিন। যেটি Print করবেন না সেটি ০ রাখুন।")}</p>
+          </div>
+          <div style={{ fontSize:12, fontWeight:750, color:"#1d4ed8" }}>{requestedBatchItems.length} {text("products", "টি Product")} · {requestedBatchTotal} {text("labels", "টি Label")}</div>
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))", gap:9, marginTop:12 }}>
+          <div>
+            <label htmlFor="barcode-batch-search" style={{ display:"block", fontSize:11, fontWeight:700, marginBottom:5 }}>{text("Find product", "Product খুঁজুন")}</label>
+            <input id="barcode-batch-search" value={batchSearch} onChange={(event) => setBatchSearch(event.target.value)} placeholder={text("Search title or ID", "নাম বা ID দিয়ে খুঁজুন")} style={inputStyle} />
+          </div>
+          <div>
+            <label htmlFor="barcode-sheet-columns" style={{ display:"block", fontSize:11, fontWeight:700, marginBottom:5 }}>{text("Columns", "Column সংখ্যা")}</label>
+            <select id="barcode-sheet-columns" value={sheetColumns} onChange={(event) => setSheetColumns(Number(event.target.value))} style={inputStyle}>
+              {[2,3,4,5].map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="barcode-sheet-rows" style={{ display:"block", fontSize:11, fontWeight:700, marginBottom:5 }}>{text("Rows", "Row সংখ্যা")}</label>
+            <select id="barcode-sheet-rows" value={sheetRows} onChange={(event) => setSheetRows(Number(event.target.value))} style={inputStyle}>
+              {[4,5,6,7,8,9,10,11,12].map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="barcode-sheet-gap" style={{ display:"block", fontSize:11, fontWeight:700, marginBottom:5 }}>{text("Gap (mm)", "ঘরের Gap (mm)")}</label>
+            <input id="barcode-sheet-gap" type="number" min="0" max="8" step="0.5" value={sheetGap} onChange={(event) => setSheetGap(Math.min(8, Math.max(0, Number(event.target.value) || 0)))} style={inputStyle} />
+          </div>
+          <div>
+            <label htmlFor="barcode-sheet-inset" style={{ display:"block", fontSize:11, fontWeight:700, marginBottom:5 }}>{text("Inner margin (mm)", "ভেতরের Margin (mm)")}</label>
+            <input id="barcode-sheet-inset" type="number" min="0" max="12" step="0.5" value={sheetInset} onChange={(event) => setSheetInset(Math.min(12, Math.max(0, Number(event.target.value) || 0)))} style={inputStyle} />
+          </div>
+        </div>
+        <div style={{ maxHeight:310, overflowY:"auto", marginTop:10, border:"1px solid #e2e8f0", borderRadius:8, background:"#fff" }}>
+          <table style={{ width:"100%", borderCollapse:"collapse", fontSize:12 }}>
+            <thead><tr style={{ position:"sticky", top:0, background:"#f1f5f9", zIndex:1 }}><th style={{ textAlign:"left", padding:8 }}>{text("Product", "পণ্য")}</th><th style={{ textAlign:"right", padding:8, width:110 }}>{text("Quantity", "পরিমাণ")}</th></tr></thead>
+            <tbody>{filteredBatchProducts.map((product) => <tr key={product._id || product.id} style={{ borderTop:"1px solid #e2e8f0" }}>
+              <td style={{ padding:8, minWidth:0 }}><div style={{ fontWeight:700, color:"#0f172a" }}>#{product.id} — {product.title}</div><div style={{ color:"#64748b", fontSize:10 }}>{product.category || ""}</div></td>
+              <td style={{ padding:8 }}><input aria-label={`${product.title} print quantity`} type="number" min="0" max="500" step="1" value={batchQuantities[product.id] ?? 0} onChange={(event) => setBatchQuantities((current) => ({ ...current, [product.id]: Math.min(500, Math.max(0, Math.floor(Number(event.target.value) || 0))) }))} style={{ ...inputStyle, textAlign:"right", padding:"7px 8px" }} /></td>
+            </tr>)}</tbody>
+          </table>
+          {filteredBatchProducts.length === 0 && <p style={{ padding:12, color:"#64748b", fontSize:12 }}>{text("No matching products.", "কোনো Product পাওয়া যায়নি।")}</p>}
+        </div>
+        <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:9, flexWrap:"wrap", marginTop:11 }}>
+          <span style={{ color:"#64748b", fontSize:11 }}>{text("Default: 3 columns × 8 rows (24 stickers per A4). Each sticker has an equal gap and border cut-line.", "Default: ৩ Column × ৮ Row (প্রতি A4-এ ২৪টি Sticker)। প্রতিটি ঘরে সমান Gap ও Border Cut-line থাকবে।")}</span>
+          <button type="button" style={primaryStyle} disabled={batchGenerating || requestedBatchTotal < 1} onClick={generateBulkLabels}>{batchGenerating ? text("Generating batch...", "Batch তৈরি হচ্ছে...") : text("Generate Selected & Prepare A4", "নির্বাচিত Barcode তৈরি করুন")}</button>
+        </div>
+      </div>
+
+      {notice && <div role="status" style={{ marginTop:13, padding:11, borderRadius:8, background:notice.type === "error" ? "#fef2f2" : "#ecfdf5", color:notice.type === "error" ? "#b91c1c" : "#047857", border:`1px solid ${notice.type === "error" ? "#fecaca" : "#a7f3d0"}`, fontSize:13, overflowWrap:"anywhere" }}>{notice.message}</div>}
+
+      {printBatch.length > 0 && <div style={{ marginTop:14, border:"1px solid #bfdbfe", background:"#eff6ff", borderRadius:10, padding:13 }}>
+        <strong style={{ fontSize:13 }}>{text("A4 barcode batch ready", "A4 Barcode Batch প্রস্তুত")}</strong>
+        <p style={{ margin:"6px 0 10px", color:"#334155", fontSize:12 }}>
+          {printBatch.length} {text("labels", "টি Label")} · {printPages.length} {text("A4 page(s)", "টি A4 Page")} · {sheetColumns} × {sheetRows} {text("grid", "Sticker Grid")}
+        </p>
+        <button type="button" style={primaryStyle} onClick={printLabel}>{text("Print A4 Sticker Sheet", "A4 Sticker Sheet Print করুন")}</button>
+      </div>}
 
       {selectedProduct && <>
         <div style={{ marginTop:12, display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:10 }}>
@@ -322,18 +454,6 @@ export default function AdminBarcodeManager({
           <p style={{ margin:"7px 0 0", fontSize:11, color:"#475569" }}>{text("This scanner only receives newly generated labels. It cannot scan an already received, reserved or sold unit into stock again.", "এই Scanner শুধু নতুন Label Stock-In করবে। আগে Stock-In, Reserved বা Sold Unit আবার Stock-In করতে পারবে না।")}</p>
         </div>
 
-        {notice && <div role="status" style={{ marginTop:13, padding:11, borderRadius:8, background:notice.type === "error" ? "#fef2f2" : "#ecfdf5", color:notice.type === "error" ? "#b91c1c" : "#047857", border:`1px solid ${notice.type === "error" ? "#fecaca" : "#a7f3d0"}`, fontSize:13, overflowWrap:"anywhere" }}>{notice.message}</div>}
-
-        {printUnit?.unitId && <div style={{ marginTop:14, border:"1px solid #bfdbfe", background:"#eff6ff", borderRadius:10, padding:13 }}>
-          <strong style={{ fontSize:13 }}>{text("New label ready to print", "নতুন Barcode Print-এর জন্য প্রস্তুত")}</strong>
-          <div style={{ marginTop:9, background:"#fff", padding:12, borderRadius:8, maxWidth:360 }}>
-            <div style={{ fontWeight:800, textAlign:"center", fontSize:13 }}>{printUnit.labelTitle || labelTitle || selectedProduct.title}</div>
-            <div style={{ textAlign:"center", marginTop:5 }}><BarcodeSvg value={printUnit.unitId} height={65} /></div>
-            <div style={{ textAlign:"center", fontSize:11, fontWeight:750, overflowWrap:"anywhere" }}>{printUnit.unitId}</div>
-          </div>
-          <button type="button" style={{ ...primaryStyle, marginTop:9 }} onClick={printLabel}>{text("Print This Label", "এই Label Print করুন")}</button>
-        </div>}
-
         <div style={{ marginTop:20 }}>
           <div style={{ display:"flex", justifyContent:"space-between", gap:8, flexWrap:"wrap", marginBottom:9 }}>
             <strong style={{ fontSize:14 }}>{text("Group Unit Barcode List", "Group Unit Barcode List")}</strong>
@@ -352,7 +472,7 @@ export default function AdminBarcodeManager({
                   <td>{unit.createdAt ? new Date(unit.createdAt).toLocaleString() : "—"}</td>
                   <td>{unit.receivedAt ? new Date(unit.receivedAt).toLocaleString() : "—"}</td>
                   <td>{unit.orderNumber || "—"}</td>
-                  <td><button type="button" style={buttonStyle} onClick={() => setPrintUnit({ ...unit, productId:unit.productIdSnapshot, productTitle:unitProduct?.title || selectedProduct.title, labelTitle:unitProduct?.barcodeLabelTitle || labelTitle || unitProduct?.title || selectedProduct.title })}>{text("Print", "Print")}</button></td>
+                  <td><button type="button" style={buttonStyle} onClick={() => setPrintBatch([{ ...unit, productId:unit.productIdSnapshot, productTitle:unitProduct?.title || selectedProduct.title, labelTitle:unitProduct?.barcodeLabelTitle || labelTitle || unitProduct?.title || selectedProduct.title }])}>{text("Print", "Print")}</button></td>
                 </tr>;
               })}</tbody>
             </table>
@@ -366,14 +486,34 @@ export default function AdminBarcodeManager({
         <strong>{text("Important:", "গুরুত্বপূর্ণ:")}</strong> {text("Label creation does not increase Product.stock. First scan changes a label_created unit to in_stock. Order checkout reserves in-stock units; order packing verifies those reserved units. A unit becomes Sold only when its order is delivered.", "Barcode Label তৈরি করলে Product.stock বাড়ে না। প্রথম Scan-এ label_created Unit in_stock হয়। Order Checkout-এ In-stock Unit reserve হয়; packing-এ সেই reserved Unit verify হয়। Order Delivered হলে Unit Sold হয়।")}
       </div>
 
-      <div className="barcode-print-root">
-        {printUnit?.unitId && <>
-          <div style={{ textAlign:"center", fontWeight:800, fontSize:13, marginBottom:3 }}>{printUnit.labelTitle || labelTitle || printUnit.productTitle || selectedProduct?.title}</div>
-          <div style={{ textAlign:"center", fontSize:10 }}>Product ID: {printUnit.productId || selectedProduct?.id}</div>
-          <div style={{ textAlign:"center" }}><BarcodeSvg value={printUnit.unitId} height={55} /></div>
-          <div style={{ textAlign:"center", fontSize:10, fontWeight:700, overflowWrap:"anywhere" }}>{printUnit.unitId}</div>
-        </>}
-      </div>
+      {printBatch.length > 0 && createPortal(
+        <div className="barcode-print-root">
+          {printPages.map((page, pageIndex) => (
+            <div
+              className="barcode-a4-page"
+              key={`page-${pageIndex}`}
+              style={{
+                gridTemplateColumns: `repeat(${sheetColumns}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${sheetRows}, minmax(0, 1fr))`,
+                gap: `${sheetGap}mm`,
+                padding: `${sheetInset}mm`,
+              }}
+            >
+              {Array.from({ length: labelsPerPage }, (_, cellIndex) => {
+                const unit = page[cellIndex];
+                return unit ? (
+                  <div className="barcode-sticker" key={unit.unitId}>
+                    <div className="barcode-sticker-title">{unit.labelTitle || unit.productTitle || "PreBotix"}</div>
+                    <BarcodeSvg value={unit.unitId} height={42} />
+                    <div className="barcode-sticker-unit">{unit.unitId}</div>
+                  </div>
+                ) : <div className="barcode-sticker barcode-sticker-empty" key={`empty-${pageIndex}-${cellIndex}`} />;
+              })}
+            </div>
+          ))}
+        </div>,
+        document.body
+      )}
     </section>
   );
 }
