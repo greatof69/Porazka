@@ -2047,13 +2047,13 @@ const deleteOrder = async (order) => {
     {
       id: "moderatorWork",
       label: "Moderator Work",
-      labelBn: "Moderator Shift & Attendance",
+      labelBn: "মডারেটরের কাজ",
       icon: "🕒",
     },
     {
       id: "moderatorPermissions",
       label: "Moderator Dashboard Access",
-      labelBn: "Moderator Dashboard Permissions",
+      labelBn: "মডারেটর ড্যাশবোর্ড পারমিশন",
       icon: "🔐",
     },
     {
