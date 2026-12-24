@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { formatPrice } from "../utils/formatPrice";
+import CustomerProfilePanel from "./CustomerProfilePanel";
 import { UserRound, X, Eye, EyeOff } from "lucide-react";
 
 export default function AccountModal({
@@ -187,6 +188,9 @@ export default function AccountModal({
               <small>{t("Account profile", "অ্যাকাউন্ট প্রোফাইল")}</small>
             </div>
 
+            {String(accountUser.role || "").toLowerCase() === "customer" && accountUser.isAdmin !== true && (
+              <CustomerProfilePanel lang={lang} accountUser={accountUser} />
+            )}
             <div className="account-stat-card">
               <span>{t("Total orders", "মোট অর্ডার")}</span>
               <strong>{myOrders.length}</strong>

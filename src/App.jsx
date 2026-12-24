@@ -2904,6 +2904,7 @@ const handleProductImageSettled = useCallback((productId) => {
 
         {checkoutOpen && (
           <CheckoutPanel
+            accountUser={accountUser}
             items={cartItems}
             lang={lang}
             t={t}

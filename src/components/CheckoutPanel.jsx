@@ -8,11 +8,13 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { formatPrice } from "../utils/formatPrice";
+import { authFetch } from "../utils/authSession";
 
 const API =
   import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 export default function CheckoutPanel({
+  accountUser,
   items = [],
   lang,
   t,
@@ -62,6 +64,54 @@ export default function CheckoutPanel({
     item.cartKey ||
     `${item.id}:${item.selectedPriceOption?.optionId || "default"}`;
 
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState("");
+
+  useEffect(() => {
+    if (String(accountUser?.role || "").toLowerCase() !== "customer" || accountUser?.isAdmin === true) return;
+    let active = true;
+    (async () => {
+      try {
+        const response = await authFetch(`${API}/api/customer/profile`);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) return;
+        const profile = data.profile || {};
+        const addresses = Array.isArray(profile.addresses) ? profile.addresses : [];
+        if (!active) return;
+        setSavedAddresses(addresses);
+        const preferred = addresses.find(address => address.isDefault) || addresses[0];
+        setForm(previous => ({
+          ...previous,
+          name: previous.name || profile.name || "",
+          phone: previous.phone || profile.phone || "",
+          email: previous.email || profile.email || "",
+          ...(preferred ? {
+            address: previous.address || preferred.addressLine || "",
+            city: previous.city || preferred.city || "",
+          } : {}),
+        }));
+        if (preferred) setSelectedAddressId(preferred.id);
+      } catch (error) {
+        console.warn("Could not load saved checkout details:", error);
+      }
+    })();
+    return () => { active = false; };
+  }, [accountUser]);
+
+  const applySavedAddress = (event) => {
+    const id = event.target.value;
+    setSelectedAddressId(id);
+    const address = savedAddresses.find(item => item.id === id);
+    if (!address) return;
+    setForm(previous => ({
+      ...previous,
+      name: address.fullName || previous.name,
+      phone: address.phone || previous.phone,
+      address: address.addressLine || "",
+      city: address.city || "",
+    }));
+    setError("");
+  };
   // Load active payment methods and delivery zones.
   useEffect(() => {
     const controller = new AbortController();
@@ -519,6 +569,19 @@ if (invalidPrice) {
                 (bn ? "গ্রাহকের তথ্য" : "Customer details")}
             </h3>
 
+            {savedAddresses.length > 0 && (
+              <label className="full-field">
+                {bn ? "সংরক্ষিত ঠিকানা ব্যবহার করুন" : "Use a saved address"}
+                <select value={selectedAddressId} onChange={applySavedAddress} disabled={submitting}>
+                  <option value="">{bn ? "নতুন ঠিকানা / ম্যানুয়ালি লিখুন" : "Enter a new address manually"}</option>
+                  {savedAddresses.map(address => (
+                    <option key={address.id} value={address.id}>
+                      {address.label || (bn ? "ঠিকানা" : "Address")} — {address.addressLine}, {address.city}{address.isDefault ? (bn ? " (ডিফল্ট)" : " (Default)") : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <div className="form-grid">
               <label>
                 {t?.fullName || (bn ? "পূর্ণ নাম" : "Full name")} *
