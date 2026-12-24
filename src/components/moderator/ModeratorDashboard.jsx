@@ -378,6 +378,7 @@ export default function ModeratorDashboard({
   const profileLoadedRef = useRef(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
+  const profilePictureInputRef = useRef(null);
   const [profileError, setProfileError] = useState("");
   const [profileNotice, setProfileNotice] = useState("");
 
@@ -2649,16 +2650,36 @@ export default function ModeratorDashboard({
             ) : profile ? (
               <form onSubmit={saveProfile} style={{ display: "grid", gap: 14, maxWidth: 680 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-                  {profile.profilePictureUrl ? (
-                    <img src={profile.profilePictureUrl} alt={t("Profile picture", "প্রোফাইল ছবি")} style={{ width: 104, height: 104, borderRadius: "50%", objectFit: "cover", border: "2px solid #e5e7eb" }} />
-                  ) : (
-                    <div aria-label={t("Default profile picture", "ডিফল্ট প্রোফাইল ছবি")} style={{ width: 104, height: 104, borderRadius: "50%", display: "grid", placeItems: "center", background: "#e5e7eb", color: "#374151", fontSize: 32, fontWeight: 700 }}>{String(profile.name || "M").trim().charAt(0).toUpperCase()}</div>
-                  )}
-                  <label style={{ display: "grid", gap: 7 }}>
-                    <strong>{t("Profile picture", "প্রোফাইল ছবি")}</strong>
-                    <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={profileSaving} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadProfilePicture(file); event.target.value = ""; }} />
-                    <small style={{ color: "#6b7280" }}>{t("JPG, PNG, WEBP or GIF; maximum 5 MB.", "JPG, PNG, WEBP বা GIF; সর্বোচ্চ ৫ MB।")}</small>
-                  </label>
+                  <button
+                    type="button"
+                    onClick={() => profilePictureInputRef.current?.click()}
+                    disabled={profileSaving}
+                    aria-label={t("Change profile picture", "\u09AA\u09CD\u09B0\u09CB\u09AB\u09BE\u0987\u09B2 \u099B\u09AC\u09BF \u09AA\u09B0\u09BF\u09AC\u09B0\u09CD\u09A4\u09A8 \u0995\u09B0\u09C1\u09A8")}
+                    title={t("Click to change picture", "\u099B\u09AC\u09BF \u09AA\u09B0\u09BF\u09AC\u09B0\u09CD\u09A4\u09A8 \u0995\u09B0\u09A4\u09C7 \u0995\u09CD\u09B2\u09BF\u0995 \u0995\u09B0\u09C1\u09A8")}
+                    style={{ padding: 0, border: "none", background: "transparent", borderRadius: "50%", cursor: profileSaving ? "wait" : "pointer", lineHeight: 0 }}
+                  >
+                    {profile.profilePictureUrl ? (
+                      <img src={profile.profilePictureUrl} alt={t("Profile picture", "\u09AA\u09CD\u09B0\u09CB\u09AB\u09BE\u0987\u09B2 \u099B\u09AC\u09BF")} style={{ width: 104, height: 104, borderRadius: "50%", objectFit: "cover", border: "2px solid #e5e7eb" }} />
+                    ) : (
+                      <div aria-label={t("Default profile picture", "\u09A1\u09BF\u09AB\u09B2\u09CD\u099F \u09AA\u09CD\u09B0\u09CB\u09AB\u09BE\u0987\u09B2 \u099B\u09AC\u09BF")} style={{ width: 104, height: 104, borderRadius: "50%", display: "grid", placeItems: "center", background: "#e5e7eb", color: "#374151", fontSize: 32, fontWeight: 700 }}>{String(profile.name || "M").trim().charAt(0).toUpperCase()}</div>
+                    )}
+                  </button>
+                  <input
+                    ref={profilePictureInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    disabled={profileSaving}
+                    style={{ display: "none" }}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) void uploadProfilePicture(file);
+                      event.target.value = "";
+                    }}
+                  />
+                  <div style={{ display: "grid", gap: 7 }}>
+                    <strong>{t("Profile picture", "\u09AA\u09CD\u09B0\u09CB\u09AB\u09BE\u0987\u09B2 \u099B\u09AC\u09BF")}</strong>
+                    <small style={{ color: "#6b7280" }}>{t("Click the picture to change it. JPG, PNG, WEBP or GIF; maximum 5 MB.", "\u099B\u09AC\u09BF \u09AA\u09B0\u09BF\u09AC\u09B0\u09CD\u09A4\u09A8 \u0995\u09B0\u09A4\u09C7 \u099B\u09AC\u09BF\u09A4\u09C7 \u0995\u09CD\u09B2\u09BF\u0995 \u0995\u09B0\u09C1\u09A8\u0964 JPG, PNG, WEBP \u09AC\u09BE GIF; \u09B8\u09B0\u09CD\u09AC\u09CB\u099A\u09CD\u099A 5 MB\u0964")}</small>
+                  </div>
                 </div>
                 <label style={{ display: "grid", gap: 6 }}>
                   {t("Full name", "পূর্ণ নাম")}
