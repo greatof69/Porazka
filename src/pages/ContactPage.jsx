@@ -1,7 +1,6 @@
 
 import { useState } from "react";
 import {
-  ArrowLeft,
   Mail,
   MessageCircle,
   Send,
@@ -15,7 +14,6 @@ import {
   MessageSquareText,
   ShieldCheck,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 
   
 
@@ -23,8 +21,7 @@ const API = (
   import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
 
-export default function ContactPage({ onBack, websiteName = "PreBotix" }) {
-  const navigate = useNavigate();
+export default function ContactPage({ websiteName = "PreBotix" }) {
 
   const [form, setForm] = useState({
     name: "",
@@ -44,15 +41,6 @@ export default function ContactPage({ onBack, websiteName = "PreBotix" }) {
     }));
   };
 
-  const goBack = () => {
-    if (onBack) {
-      onBack();
-    } else if (window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate("/");
-    }
-  };
 
   const submit = async (e) => {
     e.preventDefault();

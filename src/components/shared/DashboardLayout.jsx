@@ -12,7 +12,6 @@ import {
   MessageSquare,
   CreditCard,
   Truck,
-  Boxes,
   History,
   TrendingUp,
   CalendarDays,

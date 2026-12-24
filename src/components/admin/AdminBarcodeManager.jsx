@@ -574,7 +574,7 @@ export default function AdminBarcodeManager({
             if (nextId) void loadUnits(nextId);
           }} style={inputStyle}>
             <option value="">{text("Choose a product...", "পণ্য নির্বাচন করুন...")}</option>
-            {ownProducts.map((product) => <option key={product._id || product.id} value={product.id}>#{product.id} â€” {product.title}</option>)}
+            {ownProducts.map((product) => <option key={product._id || product.id} value={product.id}>#{product.id} — {product.title}</option>)}
           </select>
         </div>
       </div>
@@ -617,7 +617,7 @@ export default function AdminBarcodeManager({
           <table style={{ width:"100%", borderCollapse:"collapse", fontSize:12 }}>
             <thead><tr style={{ position:"sticky", top:0, background:"#f1f5f9", zIndex:1 }}><th style={{ textAlign:"left", padding:8 }}>{text("Product", "পণ্য")}</th><th style={{ textAlign:"right", padding:8, width:110 }}>{text("Quantity", "পরিমাণ")}</th></tr></thead>
             <tbody>{filteredBatchProducts.map((product) => <tr key={product._id || product.id} style={{ borderTop:"1px solid #e2e8f0" }}>
-              <td style={{ padding:8, minWidth:0 }}><div style={{ fontWeight:700, color:"#0f172a" }}>#{product.id} â€” {product.title}</div><div style={{ color:"#64748b", fontSize:10 }}>{product.category || ""}</div></td>
+              <td style={{ padding:8, minWidth:0 }}><div style={{ fontWeight:700, color:"#0f172a" }}>#{product.id} — {product.title}</div><div style={{ color:"#64748b", fontSize:10 }}>{product.category || ""}</div></td>
               <td style={{ padding:8 }}><input aria-label={`${product.title} print quantity`} type="number" min="0" max="500" step="1" value={batchQuantities[product.id] ?? 0} onChange={(event) => setBatchQuantities((current) => ({ ...current, [product.id]: Math.min(500, Math.max(0, Math.floor(Number(event.target.value) || 0))) }))} style={{ ...inputStyle, textAlign:"right", padding:"7px 8px" }} /></td>
             </tr>)}</tbody>
           </table>
@@ -667,9 +667,9 @@ export default function AdminBarcodeManager({
                   <td style={{ fontWeight:750, overflowWrap:"anywhere", minWidth:170 }}>{unit.unitId}</td>
                   <td style={{ minWidth:180 }}>{unitProduct?.title || selectedProduct.title}</td>
                   <td><span style={{ display:"inline-block", padding:"4px 7px", borderRadius:20, fontSize:11, fontWeight:750, background:unit.status === "in_stock" ? "#dcfce7" : unit.status === "reserved" ? "#fef3c7" : unit.status === "sold" ? "#dbeafe" : "#f1f5f9", color:unit.status === "in_stock" ? "#166534" : unit.status === "reserved" ? "#92400e" : unit.status === "sold" ? "#1d4ed8" : "#475569" }}>{statusLabel(unit.status, text)}</span></td>
-                  <td>{unit.createdAt ? new Date(unit.createdAt).toLocaleString() : "â€”"}</td>
-                  <td>{unit.receivedAt ? new Date(unit.receivedAt).toLocaleString() : "â€”"}</td>
-                  <td>{unit.orderNumber || "â€”"}</td>
+                  <td>{unit.createdAt ? new Date(unit.createdAt).toLocaleString() : "—"}</td>
+                  <td>{unit.receivedAt ? new Date(unit.receivedAt).toLocaleString() : "—"}</td>
+                  <td>{unit.orderNumber || "—"}</td>
                   <td style={{ minWidth:170 }}>
                     <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
                       <button type="button" style={buttonStyle} onClick={() => {
@@ -720,9 +720,9 @@ export default function AdminBarcodeManager({
               <td>{unit.productId}</td>
               <td>{unit.productTitle}</td>
               <td>{unit.outputMethod === "printed" ? text("Print Initiated", "Print শুরু করা হয়েছে") : text("PDF Download Initiated", "PDF Download শুরু করা হয়েছে")}</td>
-              <td>{unit.outputAt ? new Date(unit.outputAt).toLocaleString() : "â€”"}</td>
+              <td>{unit.outputAt ? new Date(unit.outputAt).toLocaleString() : "—"}</td>
               <td>{statusLabel(unit.status, text)}</td>
-              <td>{unit.orderNumber || "â€”"}</td>
+              <td>{unit.orderNumber || "—"}</td>
             </tr>)}</tbody>
           </table>
         </div>}

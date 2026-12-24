@@ -1,4 +1,3 @@
-import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import DashboardLayout from "../shared/DashboardLayout";
@@ -103,7 +102,9 @@ function hasModeratorListCache(key) {
 function saveModeratorListCache(key, value) {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
+  } catch (err) {
+    console.warn("Could not save moderator list cache:", err);
+  }
 }
 
 const MODERATOR_ATTENDANCE_CACHE_KEY = "prebotix-moderator-attendance-v1";
@@ -137,7 +138,9 @@ function saveModeratorActiveTab(tab) {
     if (MODERATOR_VALID_TABS.includes(tab)) {
       window.localStorage.setItem(MODERATOR_ACTIVE_TAB_KEY, tab);
     }
-  } catch {}
+  } catch (err) {
+    console.warn("Could not save moderator active tab:", err);
+  }
 }
 
 function readModeratorAttendanceCache() {
@@ -156,7 +159,9 @@ function saveModeratorAttendanceCache(value) {
       MODERATOR_ATTENDANCE_CACHE_KEY,
       JSON.stringify({ ...value, cachedAt: Date.now() })
     );
-  } catch {}
+  } catch (err) {
+    console.warn("Could not save moderator attendance cache:", err);
+  }
 }
 
 function statusOf(order) {
@@ -231,42 +236,6 @@ function isMessageInDateRange(
   return true;
 }
 
-function getCourierBookingText(order) {
-  const address = order?.shippingAddress || {};
-  const items = Array.isArray(order?.items) ? order.items : [];
-
-  const itemLines = items.map((item) => {
-    const name =
-      item?.name ||
-      item?.title ||
-      item?.product?.name ||
-      "Product";
-
-    return `- ${name} x ${Number(item?.quantity || 1)}`;
-  });
-
-  return [
-    "PREBOTIX - MANUAL COURIER BOOKING",
-    `Order: ${order?.orderNumber || idOf(order) || "N/A"}`,
-    `Customer: ${address.fullName || getCustomerName(order)}`,
-    `Phone: ${address.phone || "N/A"}`,
-    `Address: ${address.addressLine || "N/A"}`,
-    `City: ${address.city || "N/A"}`,
-    `Delivery Zone: ${order?.deliveryZone?.name || "N/A"}`,
-    `Items:\n${itemLines.join("\n") || "- No items listed"}`,
-    `Subtotal: ${money(order?.subtotal)}`,
-    `Delivery Fee: ${money(order?.deliveryFee)}`,
-    `COD Fee: ${money(order?.codFee)}`,
-    `Order Total: ${money(order?.total)}`,
-    `Payment Method: ${
-      order?.paymentMethodLabel || order?.paymentMethod || "N/A"
-    }`,
-    `Payment Status: ${order?.paymentStatus || "unpaid"}`,
-    `Customer Note: ${address.note || "None"}`,
-  ].join("\n");
-}
-
-
 // -------------------- Component --------------------
 
 export default function ModeratorDashboard({
@@ -294,10 +263,14 @@ export default function ModeratorDashboard({
     profile: true,
   });
 
-  // Restore and persist the moderator's last opened tab across page refreshes.
+  const activeTab = allowedTabs[tab]
+    ? tab
+    : MODERATOR_VALID_TABS.find((item) => allowedTabs[item]) || tab;
+
+  // Persist the tab that is currently available to this moderator.
   useEffect(() => {
-    saveModeratorActiveTab(tab);
-  }, [tab]);
+    saveModeratorActiveTab(activeTab);
+  }, [activeTab]);
 
   const [orders, setOrders] = useState(() => readModeratorListCache("prebotix-moderator-orders-v1"));
   const [orderBarcodeValues, setOrderBarcodeValues] = useState({});
@@ -305,26 +278,32 @@ export default function ModeratorDashboard({
   const [orderHistory, setOrderHistory] = useState(() => readModeratorListCache("prebotix-moderator-history-v1"));
   const [messages, setMessages] = useState(() => readModeratorListCache("prebotix-moderator-messages-v1"));
   const [todayAttendance, setTodayAttendance] = useState(() => readModeratorAttendanceCache()?.todayAttendance ?? null);
-  const [attendanceHistory, setAttendanceHistory] = useState(() => readModeratorAttendanceCache()?.attendanceHistory ?? []);
   const [attendanceSettings, setAttendanceSettings] = useState(() => readModeratorAttendanceCache()?.attendanceSettings ?? null);
   const [transitionAvailableAt, setTransitionAvailableAt] = useState(() => readModeratorAttendanceCache()?.transitionAvailableAt ?? null);
-  const [transitionClock, setTransitionClock] = useState(Date.now());
+  const [transitionClock, setTransitionClock] = useState(0);
   const attendanceLoadedRef = useRef(!!readModeratorAttendanceCache());
   const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [attendanceActionLoading, setAttendanceActionLoading] = useState("");
 
-  const transitionRemainingMs = transitionAvailableAt
+  const transitionRemainingMs = transitionAvailableAt && transitionClock > 0
     ? Math.max(0, new Date(transitionAvailableAt).getTime() - transitionClock)
     : 0;
 
   useEffect(() => {
     if (!transitionAvailableAt) return undefined;
 
+    const initialTimer = window.setTimeout(
+      () => setTransitionClock(Date.now()),
+      0
+    );
     const timer = window.setInterval(() => {
       setTransitionClock(Date.now());
     }, 1000);
 
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(timer);
+    };
   }, [transitionAvailableAt]);
 
   const [replyDrafts, setReplyDrafts] = useState({});
@@ -349,6 +328,16 @@ export default function ModeratorDashboard({
     hasModeratorListCache("prebotix-moderator-history-v1")
   );
   const messagesLoadedRef = useRef(
+    hasModeratorListCache("prebotix-moderator-messages-v1")
+  );
+
+  const [ordersLoaded, setOrdersLoaded] = useState(() =>
+    hasModeratorListCache("prebotix-moderator-orders-v1")
+  );
+  const [historyLoaded, setHistoryLoaded] = useState(() =>
+    hasModeratorListCache("prebotix-moderator-history-v1")
+  );
+  const [messagesLoaded, setMessagesLoaded] = useState(() =>
     hasModeratorListCache("prebotix-moderator-messages-v1")
   );
 
@@ -377,14 +366,16 @@ export default function ModeratorDashboard({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const t = (en, bn) => (lang === "bn" ? bn : en);
+  const t = useCallback((en, bn) => (lang === "bn" ? bn : en), [lang]);
 
   // -------------------- Logout --------------------
 
   const handleLogout = () => {
     try {
       window.localStorage.removeItem(MODERATOR_ACTIVE_TAB_KEY);
-    } catch {}
+    } catch (err) {
+      console.warn("Could not clear moderator active tab:", err);
+    }
     void logoutAuthSession();
     navigate("/", { replace: true });
     window.location.reload();
@@ -406,7 +397,7 @@ export default function ModeratorDashboard({
 
     const raw = await response.text();
 
-    let data = {};
+    let data;
 
     try {
       data = raw ? JSON.parse(raw) : {};
@@ -441,13 +432,6 @@ export default function ModeratorDashboard({
     return () => { alive = false; };
   }, [request]);
 
-  useEffect(() => {
-    if (!allowedTabs[tab]) {
-      const fallback = MODERATOR_VALID_TABS.find((item) => allowedTabs[item]);
-      if (fallback) setTab(fallback);
-    }
-  }, [allowedTabs, tab]);
-
   // -------------------- Load Orders --------------------
 
   const loadOrders = useCallback(async ({ silent = false } = {}) => {
@@ -459,6 +443,7 @@ export default function ModeratorDashboard({
       const nextOrders = getList(data, "orders");
       setOrders(nextOrders);
       ordersLoadedRef.current = true;
+      setOrdersLoaded(true);
       saveModeratorListCache("prebotix-moderator-orders-v1", nextOrders);
     } catch (err) {
       if (!silent) setError(
@@ -468,7 +453,7 @@ export default function ModeratorDashboard({
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [request]);
+  }, [request, t]);
 
 
   // -------------------- Load History --------------------
@@ -483,6 +468,7 @@ export default function ModeratorDashboard({
       const nextHistory = getList(data, "history");
       setOrderHistory(nextHistory);
       historyLoadedRef.current = true;
+      setHistoryLoaded(true);
       saveModeratorListCache("prebotix-moderator-history-v1", nextHistory);
     } catch (err) {
       if (!silent) setError(
@@ -495,195 +481,8 @@ export default function ModeratorDashboard({
     } finally {
       if (!silent) setHistoryLoading(false);
     }
-  }, [request]);
+  }, [request, t]);
 
-  // -------------------- Complete Order --------------------
-
-  async function completeOrder(order) {
-    const orderId = idOf(order);
-
-    if (!orderId) {
-      setError(t("Order ID is missing.", "অর্ডার আইডি পাওয়া যায়নি।"));
-      return;
-    }
-
-    const paymentStatus = String(
-      order?.paymentStatus || "unpaid"
-    ).toLowerCase();
-
-    if (
-      statusOf(order) !== "delivered" ||
-      paymentStatus !== "paid"
-    ) {
-      setError(
-        t(
-          "Only delivered and paid orders can be completed.",
-          "শুধু Delivered এবং Paid অর্ডার হিস্টোরিতে নেওয়া যাবে।"
-        )
-      );
-      return;
-    }
-
-
-    if (historyActionId) return;
-
-    setHistoryActionId(String(orderId));
-    setError("");
-    setNotice("");
-
-    try {
-      await request(`/orders/${orderId}/done`, {
-        method: "POST",
-      });
-
-      setNotice(
-        t(
-          "Order added to History successfully.",
-          "অর্ডার সফলভাবে হিস্টোরিতে যোগ হয়েছে।"
-        )
-      );
-
-      await Promise.all([
-        loadOrders(),
-        loadOrderHistory(),
-      ]);
-    } catch (err) {
-      setError(
-        err.message ||
-          t(
-            "Could not complete order.",
-            "অর্ডার হিস্টোরিতে নেওয়া যায়নি।"
-          )
-      );
-    } finally {
-      setHistoryActionId("");
-    }
-  }
-
-  // -------------------- Mark COD Cash as Paid --------------------
-
-  async function markCodAsPaid(order) {
-    const orderId = idOf(order);
-    const paymentMethod = String(order?.paymentMethod || "").toLowerCase();
-    const paymentStatus = String(order?.paymentStatus || "unpaid").toLowerCase();
-
-    if (!orderId || statusOf(order) !== "delivered" || paymentMethod !== "cod" || paymentStatus === "paid") {
-      setError(t(
-        "Only delivered unpaid COD orders can be marked as paid.",
-        "শুধু Delivered এবং Unpaid COD অর্ডার Paid করা যাবে।"
-      ));
-      return;
-    }
-
-    if (saving || historyActionId) return;
-
-    setSaving(true);
-    setError("");
-    setNotice("");
-
-    try {
-      await request(`/orders/${orderId}/payment`, {
-        method: "PATCH",
-        body: JSON.stringify({ paymentStatus: "paid" }),
-      });
-
-      setNotice(t(
-        "COD cash received. Payment marked as paid. You can now click Done.",
-        "COD-এর টাকা পাওয়া গেছে। Payment Paid হয়েছে। এখন Done চাপতে পারবেন।"
-      ));
-      await loadOrders();
-    } catch (err) {
-      setError(err.message || t(
-        "Could not mark COD payment as paid.",
-        "COD পেমেন্ট Paid করা যায়নি।"
-      ));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  // -------------------- Verify / Reject bKash & Nagad --------------------
-
-  async function updateModeratorPaymentStatus(order, paymentStatus) {
-    const orderId = idOf(order);
-    const paymentMethod = String(order?.paymentMethod || "").toLowerCase();
-    const currentPaymentStatus = String(
-      order?.paymentStatus || "unpaid"
-    ).toLowerCase();
-
-    if (
-      !orderId ||
-      !["bkash", "nagad"].includes(paymentMethod) ||
-      currentPaymentStatus !== "pending" ||
-      !["paid", "failed"].includes(paymentStatus)
-    ) {
-      setError(t(
-        "Only pending bKash/Nagad payments can be verified or rejected.",
-        "শুধু Pending bKash/Nagad পেমেন্ট Verify অথবা Reject করা যাবে।"
-      ));
-      return;
-    }
-
-    if (saving || historyActionId) return;
-
-    let reason = "";
-
-    if (paymentStatus === "failed") {
-      const enteredReason = window.prompt(
-        t(
-          "Enter payment rejection reason (1–500 characters):",
-          "পেমেন্ট Reject করার কারণ লিখুন (১–৫০০ অক্ষর):"
-        )
-      );
-
-      if (enteredReason === null) return;
-
-      reason = enteredReason.trim();
-
-      if (!reason || reason.length > 500) {
-        setError(t(
-          "Rejection reason must contain 1–500 characters.",
-          "Reject করার কারণ ১–৫০০ অক্ষরের মধ্যে হতে হবে।"
-        ));
-        return;
-      }
-    }
-
-    setSaving(true);
-    setError("");
-    setNotice("");
-
-    try {
-      await request(`/orders/${orderId}/payment`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          paymentStatus,
-          ...(paymentStatus === "failed" ? { reason } : {}),
-        }),
-      });
-
-      setNotice(
-        paymentStatus === "paid"
-          ? t(
-              "Payment verified successfully. Admin and Moderator dashboards will show the updated status.",
-              "পেমেন্ট Verify হয়েছে। Admin ও Moderator Dashboard-এ আপডেটেড স্ট্যাটাস দেখা যাবে।"
-            )
-          : t(
-              "Payment rejected successfully. The rejection reason has been saved.",
-              "পেমেন্ট Reject হয়েছে। Reject করার কারণ সংরক্ষণ করা হয়েছে।"
-            )
-      );
-
-      await loadOrders();
-    } catch (err) {
-      setError(err.message || t(
-        "Could not update payment status.",
-        "পেমেন্ট স্ট্যাটাস আপডেট করা যায়নি।"
-      ));
-    } finally {
-      setSaving(false);
-    }
-  }
   // -------------------- Delete History Entry --------------------
 
   async function deleteHistoryEntry(historyId) {
@@ -876,6 +675,7 @@ export default function ModeratorDashboard({
       const nextMessages = getList(data, "messages");
       setMessages(nextMessages);
       messagesLoadedRef.current = true;
+      setMessagesLoaded(true);
       saveModeratorListCache("prebotix-moderator-messages-v1", nextMessages);
     } catch (err) {
       if (!silent) setError(
@@ -885,7 +685,7 @@ export default function ModeratorDashboard({
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [request]);
+  }, [request, t]);
 
   async function sendReply(message) {
     const messageId = idOf(message);
@@ -1081,7 +881,6 @@ export default function ModeratorDashboard({
       const nextAttendanceHistory = Array.isArray(historyData?.attendance)
         ? historyData.attendance
         : [];
-      setAttendanceHistory(nextAttendanceHistory);
       saveModeratorAttendanceCache({
         todayAttendance: todayData?.attendance || null,
         attendanceHistory: nextAttendanceHistory,
@@ -1114,25 +913,6 @@ export default function ModeratorDashboard({
     }
   }
 
-  const attendanceTime = (value) => {
-    if (!value) return "—";
-
-    try {
-      return new Intl.DateTimeFormat(
-        lang === "bn" ? "bn-BD" : "en-BD",
-        {
-          timeZone: attendanceSettings?.timezone || "Asia/Dhaka",
-          hour: "2-digit",
-          minute: "2-digit",
-        }
-      ).format(new Date(value));
-    } catch {
-      return new Date(value).toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    }
-  };
 
   const attendanceDuration = (value) => {
     const total = Math.max(0, Number(value || 0));
@@ -1206,16 +986,16 @@ export default function ModeratorDashboard({
 
       try {
         if (
-          tab === "dashboard" ||
-          tab === "orders" ||
-          tab === "courier"
+          activeTab === "dashboard" ||
+          activeTab === "orders" ||
+          activeTab === "courier"
         ) {
           await loadOrders({ silent });
-        } else if (tab === "history") {
+        } else if (activeTab === "history") {
           await loadOrderHistory({ silent });
-        } else if (tab === "messages") {
+        } else if (activeTab === "messages") {
           await loadMessages({ silent });
-        } else if (tab === "attendance") {
+        } else if (activeTab === "attendance") {
           await loadAttendance(silent);
         }
       } finally {
@@ -1226,7 +1006,7 @@ export default function ModeratorDashboard({
     loadActiveTab(false);
 
     const timer =
-      tab === "earnings"
+      activeTab === "earnings"
         ? null
         : window.setInterval(() => loadActiveTab(true), 15000);
 
@@ -1234,7 +1014,7 @@ export default function ModeratorDashboard({
       if (timer) window.clearInterval(timer);
     };
   }, [
-    tab,
+    activeTab,
     loadOrders,
     loadOrderHistory,
     loadMessages,
@@ -1312,7 +1092,7 @@ export default function ModeratorDashboard({
   ].filter((item) => allowedTabs[item.id]);
 
   const title =
-    navItems.find((item) => item.id === tab)?.label ||
+    navItems.find((item) => item.id === activeTab)?.label ||
     t("Moderator Dashboard", "মডারেটর ড্যাশবোর্ড");
 
   // -------------------- Dashboard Data --------------------
@@ -1414,7 +1194,7 @@ export default function ModeratorDashboard({
         "Manage your assigned work",
         "আপনার বরাদ্দ কাজ পরিচালনা করুন"
       )}
-      activeTab={tab}
+      activeTab={activeTab}
       onTabChange={(nextTab) => {
         setTab(nextTab);
         setError("");
@@ -1462,7 +1242,7 @@ export default function ModeratorDashboard({
 
         {/* ==================== Dashboard ==================== */}
 
-        {tab === "dashboard" && (
+        {activeTab === "dashboard" && (
           <>
             <div
               style={{
@@ -1559,7 +1339,7 @@ export default function ModeratorDashboard({
 
         {/* ==================== Assigned Orders ==================== */}
 
-        {tab === "orders" && (
+        {activeTab === "orders" && (
           <section style={cardStyle}>
             <div
               style={{
@@ -1615,7 +1395,7 @@ export default function ModeratorDashboard({
               </div>
             </div>
 
-            {loading && !ordersLoadedRef.current ? (
+            {loading && !ordersLoaded ? (
               <p>{t("Loading orders...", "অর্ডার লোড হচ্ছে...")}</p>
             ) : visibleOrders.length === 0 ? (
               <p style={{ color: "#6b7280" }}>
@@ -1778,7 +1558,7 @@ export default function ModeratorDashboard({
 
         {/* ==================== Courier Orders ==================== */}
 
-        {tab === "courier" && (
+        {activeTab === "courier" && (
           <section style={cardStyle}>
             <div
               style={{
@@ -1814,7 +1594,7 @@ export default function ModeratorDashboard({
               </button>
             </div>
 
-            {loading && !ordersLoadedRef.current ? (
+            {loading && !ordersLoaded ? (
               <p>{t("Loading orders...", "অর্ডার লোড হচ্ছে...")}</p>
             ) : courierOrders.length === 0 ? (
               <p style={{ color: "#6b7280" }}>
@@ -1996,7 +1776,7 @@ export default function ModeratorDashboard({
 
         {/* ==================== Order History ==================== */}
 
-        {tab === "history" && (
+        {activeTab === "history" && (
           <section style={cardStyle}>
             <div
               style={{
@@ -2079,7 +1859,7 @@ export default function ModeratorDashboard({
               {t("orders", "টি অর্ডার")}
             </p>
 
-            {historyLoading && !historyLoadedRef.current ? (
+            {historyLoading && !historyLoaded ? (
               <p>{t("Loading History...", "হিস্টোরি লোড হচ্ছে...")}</p>
             ) : visibleOrderHistory.length === 0 ? (
               <p style={{ color: "#6b7280" }}>
@@ -2219,17 +1999,17 @@ export default function ModeratorDashboard({
 
         {/* ==================== Customer Messages ==================== */}
 
-        {tab === "supply" && <SupplyDashboard request={request} lang={lang} />}
+        {activeTab === "supply" && <SupplyDashboard request={request} lang={lang} />}
 
-        {tab === "supplyStock" && (
+        {activeTab === "supplyStock" && (
           <SupplyStockDashboard request={request} lang={lang} websiteName={websiteName} />
         )}
 
-        {tab === "productStock" && (
+        {activeTab === "productStock" && (
           <ModeratorProductStockDashboard request={request} lang={lang} websiteName={websiteName} />
         )}
 
-        {tab === "messages" && (
+        {activeTab === "messages" && (
           <section style={cardStyle}>
             <div
               style={{
@@ -2387,7 +2167,7 @@ export default function ModeratorDashboard({
             {/* Message list */}
 
             <div style={{ display: "grid", gap: 14, marginTop: 18 }}>
-              {loading && !messagesLoadedRef.current ? (
+              {loading && !messagesLoaded ? (
                 <p>{t("Loading messages...", "বার্তা লোড হচ্ছে...")}</p>
               ) : filteredMessages.length === 0 ? (
                 <p style={{ color: "#6b7280" }}>
@@ -2622,7 +2402,7 @@ export default function ModeratorDashboard({
 
         {/* ==================== Other Sections ==================== */}
 
-        {tab === "attendance" && (
+        {activeTab === "attendance" && (
           <section style={cardStyle}>
             <h2 style={{ margin: 0 }}>
               {t("Work Attendance", "কাজের উপস্থিতি")}
@@ -2768,9 +2548,9 @@ export default function ModeratorDashboard({
           </section>
         )}
 
-        {tab === "earnings" && <ModeratorEarnings request={request} lang={lang} />}
+        {activeTab === "earnings" && <ModeratorEarnings request={request} lang={lang} />}
 
-        {["sales", "profile"].includes(tab) && (
+        {["sales", "profile"].includes(activeTab) && (
           <section style={cardStyle}>
             <h2 style={{ marginTop: 0 }}>{title}</h2>
             <p style={{ color: "#6b7280", lineHeight: 1.7 }}>
