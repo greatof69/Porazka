@@ -39,7 +39,6 @@ export default function ModeratorEarnings({ request, lang = "en" }) {
       setData(result);
     } catch (err) {
       setError(err.message || "Could not load your earnings.");
-      setData(null);
     } finally {
       setLoading(false);
     }
@@ -80,9 +79,9 @@ export default function ModeratorEarnings({ request, lang = "en" }) {
       </label>
 
       {error && <div role="alert" style={{ ...panel, color: "#dc2626" }}>{error}</div>}
-      {loading && <p style={muted}>{t("Loading earnings...", "আয়ের তথ্য লোড হচ্ছে...")}</p>}
+      {loading && !data && <p style={muted}>{t("Loading earnings...", "আয়ের তথ্য লোড হচ্ছে...")}</p>}
 
-      {!loading && data && (
+      {data && (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(145px,1fr))", gap: 10 }}>
             {[

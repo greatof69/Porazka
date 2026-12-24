@@ -267,6 +267,15 @@ export default function ModeratorDashboard({
     ? tab
     : MODERATOR_VALID_TABS.find((item) => allowedTabs[item]) || tab;
 
+  // Keep visited tab components mounted to preserve their data and UI state.
+  const [visitedTabs, setVisitedTabs] = useState(() => [readModeratorActiveTab()]);
+
+  useEffect(() => {
+    setVisitedTabs((current) =>
+      current.includes(activeTab) ? current : [...current, activeTab]
+    );
+  }, [activeTab]);
+
   // Persist the tab that is currently available to this moderator.
   useEffect(() => {
     saveModeratorActiveTab(activeTab);
@@ -366,6 +375,7 @@ export default function ModeratorDashboard({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [profile, setProfile] = useState(null);
+  const profileLoadedRef = useRef(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
@@ -427,6 +437,7 @@ export default function ModeratorDashboard({
     try {
       const data = await request("/profile");
       setProfile(data?.profile || null);
+      profileLoadedRef.current = true;
     } catch (err) {
       setProfileError(err.message || t("Could not load profile.", "প্রোফাইল লোড করা যায়নি।"));
     } finally {
@@ -459,7 +470,9 @@ export default function ModeratorDashboard({
   }
 
   useEffect(() => {
-    if (activeTab === "profile") void loadProfile();
+    if (activeTab === "profile" && !profileLoadedRef.current) {
+      void loadProfile();
+    }
   }, [activeTab, loadProfile]);
 
   // Admin-controlled tab visibility is loaded from the backend.
@@ -2045,14 +2058,22 @@ export default function ModeratorDashboard({
 
         {/* ==================== Customer Messages ==================== */}
 
-        {activeTab === "supply" && <SupplyDashboard request={request} lang={lang} />}
-
-        {activeTab === "supplyStock" && (
-          <SupplyStockDashboard request={request} lang={lang} websiteName={websiteName} />
+        {visitedTabs.includes("supply") && (
+          <div hidden={activeTab !== "supply"}>
+            <SupplyDashboard request={request} lang={lang} />
+          </div>
         )}
 
-        {activeTab === "productStock" && (
-          <ModeratorProductStockDashboard request={request} lang={lang} websiteName={websiteName} />
+        {visitedTabs.includes("supplyStock") && (
+          <div hidden={activeTab !== "supplyStock"}>
+            <SupplyStockDashboard request={request} lang={lang} websiteName={websiteName} />
+          </div>
+        )}
+
+        {visitedTabs.includes("productStock") && (
+          <div hidden={activeTab !== "productStock"}>
+            <ModeratorProductStockDashboard request={request} lang={lang} websiteName={websiteName} />
+          </div>
         )}
 
         {activeTab === "messages" && (
@@ -2547,7 +2568,7 @@ export default function ModeratorDashboard({
               </p>
             )}
 
-            {attendanceLoading && !attendanceSettings ? (
+            {attendanceLoading && !attendanceLoadedRef.current ? (
               <p style={{ color: "#64748b", marginBottom: 0 }}>
                 {t("Loading work time...", "কাজের সময় লোড হচ্ছে...")}
               </p>
@@ -2594,7 +2615,11 @@ export default function ModeratorDashboard({
           </section>
         )}
 
-        {activeTab === "earnings" && <ModeratorEarnings request={request} lang={lang} />}
+        {visitedTabs.includes("earnings") && (
+          <div hidden={activeTab !== "earnings"}>
+            <ModeratorEarnings request={request} lang={lang} />
+          </div>
+        )}
 
         {activeTab === "profile" && (
           <section style={cardStyle}>
