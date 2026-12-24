@@ -3239,7 +3239,7 @@ const pageTitle =
                 >
                   <thead>
                     <tr style={{ background: "#f9fafb", textAlign: "left" }}>
-                      {[t("User", "ব্যবহারকারী"), t("Email", "ইমেইল"), t("Role", "রোল"), t("Change Role", "রোল পরিবর্তন")].map((heading) => (
+                      {[t("Photo", "ছবি"), t("User", "ব্যবহারকারী"), t("Email", "ইমেইল"), t("Role", "রোল"), t("Change Role", "রোল পরিবর্তন")].map((heading) => (
                         <th
                           key={heading}
                           style={{
@@ -3269,6 +3269,13 @@ const pageTitle =
 
                       return (
                         <tr key={userId || index}>
+                          <td style={{ padding: 12, borderBottom: "1px solid #eee" }}>
+                            {user.profilePictureUrl ? (
+                              <img src={user.profilePictureUrl} alt={`${user.name || "User"} profile`} loading="lazy" style={{ width: 42, height: 42, borderRadius: "50%", objectFit: "cover", border: "1px solid #e5e7eb" }} />
+                            ) : (
+                              <span aria-label="No profile picture" style={{ width: 42, height: 42, borderRadius: "50%", display: "inline-grid", placeItems: "center", background: "#e5e7eb", color: "#374151", fontWeight: 700 }}>{String(user.name || "U").trim().charAt(0).toUpperCase()}</span>
+                            )}
+                          </td>
                           <td style={{ padding: 12, borderBottom: "1px solid #eee" }}>
                             {user.name || user.fullName || "\u2014"}
                           </td>

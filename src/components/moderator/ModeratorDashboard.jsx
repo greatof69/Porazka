@@ -405,7 +405,7 @@ export default function ModeratorDashboard({
         ...options,
         headers: {
           ...options.headers,
-          "Content-Type": "application/json",
+          ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
         },
       }
     );
@@ -464,6 +464,24 @@ export default function ModeratorDashboard({
       setProfileNotice(data?.message || t("Profile updated successfully.", "প্রোফাইল আপডেট হয়েছে।"));
     } catch (err) {
       setProfileError(err.message || t("Could not save profile.", "প্রোফাইল সংরক্ষণ করা যায়নি।"));
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
+  async function uploadProfilePicture(file) {
+    if (!file || profileSaving) return;
+    setProfileSaving(true);
+    setProfileError("");
+    setProfileNotice("");
+    try {
+      const formData = new FormData();
+      formData.append("profilePicture", file);
+      const data = await request("/profile/picture", { method: "POST", body: formData });
+      setProfile(data?.profile || profile);
+      setProfileNotice(data?.message || t("Profile picture updated.", "প্রোফাইল ছবি আপডেট হয়েছে।"));
+    } catch (err) {
+      setProfileError(err.message || t("Could not upload profile picture.", "প্রোফাইল ছবি আপলোড করা যায়নি।"));
     } finally {
       setProfileSaving(false);
     }
@@ -2630,6 +2648,18 @@ export default function ModeratorDashboard({
               <p>{t("Loading profile...", "প্রোফাইল লোড হচ্ছে...")}</p>
             ) : profile ? (
               <form onSubmit={saveProfile} style={{ display: "grid", gap: 14, maxWidth: 680 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+                  {profile.profilePictureUrl ? (
+                    <img src={profile.profilePictureUrl} alt={t("Profile picture", "প্রোফাইল ছবি")} style={{ width: 104, height: 104, borderRadius: "50%", objectFit: "cover", border: "2px solid #e5e7eb" }} />
+                  ) : (
+                    <div aria-label={t("Default profile picture", "ডিফল্ট প্রোফাইল ছবি")} style={{ width: 104, height: 104, borderRadius: "50%", display: "grid", placeItems: "center", background: "#e5e7eb", color: "#374151", fontSize: 32, fontWeight: 700 }}>{String(profile.name || "M").trim().charAt(0).toUpperCase()}</div>
+                  )}
+                  <label style={{ display: "grid", gap: 7 }}>
+                    <strong>{t("Profile picture", "প্রোফাইল ছবি")}</strong>
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={profileSaving} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadProfilePicture(file); event.target.value = ""; }} />
+                    <small style={{ color: "#6b7280" }}>{t("JPG, PNG, WEBP or GIF; maximum 5 MB.", "JPG, PNG, WEBP বা GIF; সর্বোচ্চ ৫ MB।")}</small>
+                  </label>
+                </div>
                 <label style={{ display: "grid", gap: 6 }}>
                   {t("Full name", "পূর্ণ নাম")}
                   <input required maxLength={100} value={profile.name || ""} style={inputStyle}
