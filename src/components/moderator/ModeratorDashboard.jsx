@@ -365,6 +365,11 @@ export default function ModeratorDashboard({
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [profileNotice, setProfileNotice] = useState("");
 
   const t = useCallback((en, bn) => (lang === "bn" ? bn : en), [lang]);
 
@@ -415,6 +420,47 @@ export default function ModeratorDashboard({
 
     return data;
   }, []);
+
+  const loadProfile = useCallback(async () => {
+    setProfileLoading(true);
+    setProfileError("");
+    try {
+      const data = await request("/profile");
+      setProfile(data?.profile || null);
+    } catch (err) {
+      setProfileError(err.message || t("Could not load profile.", "প্রোফাইল লোড করা যায়নি।"));
+    } finally {
+      setProfileLoading(false);
+    }
+  }, [request, t]);
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    if (!profile || profileSaving) return;
+    setProfileSaving(true);
+    setProfileError("");
+    setProfileNotice("");
+    try {
+      const data = await request("/profile", {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: profile.name,
+          phone: profile.phone,
+          address: profile.address,
+        }),
+      });
+      setProfile(data?.profile || profile);
+      setProfileNotice(data?.message || t("Profile updated successfully.", "প্রোফাইল আপডেট হয়েছে।"));
+    } catch (err) {
+      setProfileError(err.message || t("Could not save profile.", "প্রোফাইল সংরক্ষণ করা যায়নি।"));
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab === "profile") void loadProfile();
+  }, [activeTab, loadProfile]);
 
   // Admin-controlled tab visibility is loaded from the backend.
   // Backend middleware independently enforces the same permissions.
@@ -2550,14 +2596,63 @@ export default function ModeratorDashboard({
 
         {activeTab === "earnings" && <ModeratorEarnings request={request} lang={lang} />}
 
-        {["sales", "profile"].includes(activeTab) && (
+        {activeTab === "profile" && (
+          <section style={cardStyle}>
+            <h2 style={{ marginTop: 0 }}>{t("My Profile", "আমার প্রোফাইল")}</h2>
+            {profileError && <p role="alert" style={{ color: "#dc2626" }}>{profileError}</p>}
+            {profileNotice && <p role="status" style={{ color: "#059669" }}>{profileNotice}</p>}
+            {profileLoading && !profile ? (
+              <p>{t("Loading profile...", "প্রোফাইল লোড হচ্ছে...")}</p>
+            ) : profile ? (
+              <form onSubmit={saveProfile} style={{ display: "grid", gap: 14, maxWidth: 680 }}>
+                <label style={{ display: "grid", gap: 6 }}>
+                  {t("Full name", "পূর্ণ নাম")}
+                  <input required maxLength={100} value={profile.name || ""} style={inputStyle}
+                    onChange={(event) => setProfile((current) => ({ ...current, name: event.target.value }))} />
+                </label>
+                <label style={{ display: "grid", gap: 6 }}>
+                  {t("Email (read-only)", "ইমেইল (পরিবর্তনযোগ্য নয়)")}
+                  <input value={profile.email || ""} readOnly style={{ ...inputStyle, background: "#f8fafc" }} />
+                </label>
+                <label style={{ display: "grid", gap: 6 }}>
+                  {t("Phone", "ফোন")}
+                  <input maxLength={30} value={profile.phone || ""} style={inputStyle}
+                    onChange={(event) => setProfile((current) => ({ ...current, phone: event.target.value }))} />
+                </label>
+                <h3 style={{ margin: "8px 0 0" }}>{t("Address", "ঠিকানা")}</h3>
+                {[
+                  ["addressLine", "Address line", "ঠিকানা"],
+                  ["city", "City", "শহর"],
+                  ["postalCode", "Postal code", "পোস্টাল কোড"],
+                  ["country", "Country", "দেশ"],
+                ].map(([key, en, bn]) => (
+                  <label key={key} style={{ display: "grid", gap: 6 }}>
+                    {t(en, bn)}
+                    <input maxLength={key === "addressLine" ? 300 : 100}
+                      value={profile.address?.[key] || ""} style={inputStyle}
+                      onChange={(event) => setProfile((current) => ({
+                        ...current,
+                        address: { ...(current.address || {}), [key]: event.target.value },
+                      }))} />
+                  </label>
+                ))}
+                <button type="submit" style={primaryButton} disabled={profileSaving}>
+                  {profileSaving ? t("Saving...", "সংরক্ষণ হচ্ছে...") : t("Save profile", "প্রোফাইল সংরক্ষণ")}
+                </button>
+              </form>
+            ) : !profileLoading ? (
+              <button type="button" style={buttonStyle} onClick={() => void loadProfile()}>
+                {t("Retry", "আবার চেষ্টা করুন")}
+              </button>
+            ) : null}
+          </section>
+        )}
+
+        {activeTab === "sales" && (
           <section style={cardStyle}>
             <h2 style={{ marginTop: 0 }}>{title}</h2>
             <p style={{ color: "#6b7280", lineHeight: 1.7 }}>
-              {t(
-                "This section still needs to be connected to its backend endpoint.",
-                "এই বিভাগটি চালু করতে সংশ্লিষ্ট API যুক্ত করতে হবে।"
-              )}
+              {t("Sales is not connected yet.", "Sales এখনো সংযুক্ত করা হয়নি।")}
             </p>
           </section>
         )}      </div>
