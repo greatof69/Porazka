@@ -2652,6 +2652,11 @@ const handleProductImageSettled = useCallback((productId) => {
                 <h2 id="pb-welcome-popup-title">
                   {lang === "bn" ? "গুরুত্বপূর্ণ বিজ্ঞপ্তি" : "Welcome to PreBotix"}
                 </h2>
+                <h3 className="pb-welcome-popup-subtitle">
+                  {lang === "bn"
+                    ? "আমাদের সেবায় আপনার কী কী লাভ? বিস্তারিত জানতে বিজ্ঞপ্তিটি পড়ুন! 👇"
+                    : "How do you benefit from our services? Read the notice to find out more! 👇"}
+                </h3>
               </div>
             </div>
             <div className="pb-welcome-popup-message">{welcomePopupText}</div>
