@@ -5143,3 +5143,40 @@ body img:not([data-allow-image-copy]) {
   .pb-welcome-popup-backdrop,
   .pb-welcome-popup { animation: none; }
 }
+
+/* Welcome popup: keep scrolling inside the notification message only. */
+.pb-welcome-popup {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pb-welcome-popup-heading,
+.pb-welcome-popup-footer {
+  flex-shrink: 0;
+}
+
+.pb-welcome-popup-message {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: min(48dvh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(103, 232, 249, .65) rgba(255, 255, 255, .06);
+}
+
+.pb-welcome-popup-message::-webkit-scrollbar {
+  width: 7px;
+}
+
+.pb-welcome-popup-message::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, .06);
+  border-radius: 10px;
+}
+
+.pb-welcome-popup-message::-webkit-scrollbar-thumb {
+  background: rgba(103, 232, 249, .65);
+  border-radius: 10px;
+}
