@@ -5045,7 +5045,7 @@ body img:not([data-allow-image-copy]) {
 }
 
 .pb-welcome-popup-subtitle {
-  margin-top: 4cap;
+  margin-top: 4px;
   color: #a5f3fc;
   font-size: clamp(12px, 1.8vw, 14px);
   line-height: 1.6;
