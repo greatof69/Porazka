@@ -5044,6 +5044,13 @@ body img:not([data-allow-image-copy]) {
   animation: pb-welcome-rise-in .28s cubic-bezier(.2, .8, .2, 1) both;
 }
 
+.pb-welcome-popup-subtitle {
+  margin-top: 8px;
+  color: #a5f3fc;
+  font-size: clamp(13px, 2vw, 15px);
+  line-height: 1.6;
+}
+
 .pb-welcome-popup-close {
   position: absolute;
   top: 13px;
