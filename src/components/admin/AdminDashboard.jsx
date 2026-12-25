@@ -328,6 +328,8 @@ export default function AdminDashboard({
     logo: "",
     favicon: "",
     siteDescription: "",
+    welcomePopup: "",
+    welcomePopupBn: "",
   }));
   const [announcementSettings, setAnnouncementSettings] = useState(() => readAdminSettingsCache("prebotix-admin-announcements-v1", {
   announcement: "",
@@ -1095,6 +1097,8 @@ const deleteFilteredMessages = async () => {
         logo: data?.settings?.general?.logo || "",
         favicon: data?.settings?.general?.favicon || "",
         siteDescription: data?.settings?.general?.siteDescription || "",
+        welcomePopup: data?.settings?.general?.welcomePopup || "",
+        welcomePopupBn: data?.settings?.general?.welcomePopupBn || "",
       });
       setAnnouncementSettings({
         announcement: data?.settings?.announcement || "",
@@ -1210,6 +1214,8 @@ const deleteFilteredMessages = async () => {
         logo: data?.settings?.general?.logo || "",
         favicon: data?.settings?.general?.favicon || "",
         siteDescription: data?.settings?.general?.siteDescription || "",
+        welcomePopup: data?.settings?.general?.welcomePopup ?? generalSettings.welcomePopup ?? "",
+        welcomePopupBn: data?.settings?.general?.welcomePopupBn ?? generalSettings.welcomePopupBn ?? "",
       };
       setGeneralSettings(savedGeneral);
       const fullSettings = data?.settings || {};
@@ -2241,6 +2247,44 @@ const pageTitle =
                     {generalSettings.siteDescription.length}/500
                   </span>
                 </label>
+
+                <div style={{
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 14,
+                  padding: 18,
+                  display: "grid",
+                  gap: 14,
+                  background: "linear-gradient(135deg, rgba(8,145,178,.07), rgba(99,102,241,.05))",
+                }}>
+                  <div>
+                    <strong style={{ fontSize: 15 }}>{t("Welcome Notification Popup", "ওয়েলকাম নোটিফিকেশন পপআপ")}</strong>
+                    <p style={{ margin: "5px 0 0", color: "#64748b", fontSize: 12, fontWeight: 400, lineHeight: 1.6 }}>
+                      {t("This large notice appears in the center when a visitor opens the website. Closing it hides it for the current browser tab session. Leave both fields empty to disable it.", "ভিজিটর ওয়েবসাইটে প্রবেশ করলে মাঝখানে বড় নোটিফিকেশনটি দেখাবে। বন্ধ করলে বর্তমান ব্রাউজার ট্যাবের Visit-এ আর দেখাবে না। বন্ধ রাখতে দুইটি ঘর খালি রাখুন।")}
+                    </p>
+                  </div>
+                  <label style={{ display: "grid", gap: 7, fontSize: 13, fontWeight: 600 }}>
+                    {t("Notification Text (English)", "নোটিফিকেশন লেখা (ইংরেজি)")}
+                    <textarea
+                      style={{ ...inputStyle, minHeight: 110, resize: "vertical", lineHeight: 1.6 }}
+                      maxLength={2000}
+                      value={generalSettings.welcomePopup || ""}
+                      onChange={(e) => setGeneralSettings((current) => ({ ...current, welcomePopup: e.target.value }))}
+                      placeholder={t("Write the welcome notification...", "ওয়েলকাম নোটিফিকেশন লিখুন...")}
+                    />
+                    <span style={{ color: "#6b7280", fontWeight: 400 }}>{(generalSettings.welcomePopup || "").length}/2000</span>
+                  </label>
+                  <label style={{ display: "grid", gap: 7, fontSize: 13, fontWeight: 600 }}>
+                    {t("Notification Text (Bangla)", "নোটিফিকেশন লেখা (বাংলা)")}
+                    <textarea
+                      style={{ ...inputStyle, minHeight: 110, resize: "vertical", lineHeight: 1.7 }}
+                      maxLength={2000}
+                      value={generalSettings.welcomePopupBn || ""}
+                      onChange={(e) => setGeneralSettings((current) => ({ ...current, welcomePopupBn: e.target.value }))}
+                      placeholder={t("বাংলায় ওয়েলকাম নোটিফিকেশন লিখুন...", "বাংলায় ওয়েলকাম নোটিফিকেশন লিখুন...")}
+                    />
+                    <span style={{ color: "#6b7280", fontWeight: 400 }}>{(generalSettings.welcomePopupBn || "").length}/2000</span>
+                  </label>
+                </div>
 
                 <div style={{
                   display: "grid",

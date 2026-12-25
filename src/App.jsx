@@ -7,7 +7,7 @@ import React, {
   lazy,
   Suspense,
 } from "react";
-import { Zap } from "lucide-react";
+import { Zap, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { heroSlides, heroSlidesBn } from "./data/heroSlides";
@@ -219,6 +219,21 @@ export default function App() {
   });
   const [rememberMe, setRememberMe] = useState(false);
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
+  const [welcomePopupDismissed, setWelcomePopupDismissed] = useState(() => {
+    try {
+      return window.sessionStorage.getItem("prebotix-welcome-popup-dismissed-v1") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const closeWelcomePopup = () => {
+    setWelcomePopupDismissed(true);
+    try {
+      window.sessionStorage.setItem("prebotix-welcome-popup-dismissed-v1", "1");
+    } catch {
+      // The popup still stays closed for the current app session.
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -889,6 +904,9 @@ const handleProductImageSettled = useCallback((productId) => {
 
 
   const websiteName = storefrontSettings?.general?.websiteName?.trim() || "PreBotix";
+  const welcomePopupText = lang === "bn"
+    ? (storefrontSettings?.general?.welcomePopupBn || storefrontSettings?.general?.welcomePopup || "")
+    : (storefrontSettings?.general?.welcomePopup || "");
   const t = {
     ...copy[lang],
     thankYou: lang === "bn"
@@ -2610,6 +2628,42 @@ const handleProductImageSettled = useCallback((productId) => {
         </div>
       )}
 
+      {!welcomePopupDismissed && welcomePopupText.trim() && (
+        <div className="pb-welcome-popup-backdrop" role="presentation">
+          <section
+            className="pb-welcome-popup"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pb-welcome-popup-title"
+          >
+            <button
+              type="button"
+              className="pb-welcome-popup-close"
+              onClick={closeWelcomePopup}
+              aria-label={lang === "bn" ? "বন্ধ করুন" : "Close notification"}
+              title={lang === "bn" ? "বন্ধ করুন" : "Close"}
+            >
+              <X aria-hidden="true" />
+            </button>
+            <div className="pb-welcome-popup-heading">
+              <span className="pb-welcome-popup-icon"><Zap aria-hidden="true" /></span>
+              <div>
+                <span className="pb-welcome-popup-eyebrow">PREBOTIX</span>
+                <h2 id="pb-welcome-popup-title">
+                  {lang === "bn" ? "গুরুত্বপূর্ণ বিজ্ঞপ্তি" : "Welcome to PreBotix"}
+                </h2>
+              </div>
+            </div>
+            <div className="pb-welcome-popup-message">{welcomePopupText}</div>
+            <div className="pb-welcome-popup-footer">
+              <span>{lang === "bn" ? "আপডেট ও গুরুত্বপূর্ণ তথ্য" : "Updates & important information"}</span>
+              <button type="button" onClick={closeWelcomePopup}>
+                {lang === "bn" ? "বুঝেছি" : "Got it"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {(lang === "bn"
         ? storefrontSettings?.announcementBn
