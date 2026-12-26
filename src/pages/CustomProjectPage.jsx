@@ -7,10 +7,22 @@ import { authFetch, getAuthUser } from "../utils/authSession";
 import "./CustomProjectPage.css";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const CUSTOM_PROJECT_SETTINGS_CACHE_KEY = "prebotix-custom-project-settings-cache-v1";
+
+function readCachedCustomProjectSettings() {
+  try {
+    const cached = localStorage.getItem(CUSTOM_PROJECT_SETTINGS_CACHE_KEY);
+    if (!cached) return null;
+    const parsed = JSON.parse(cached);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function CustomProjectPage({ lang = "en" }) {
   const bn = lang === "bn";
-  const [settings, setSettings] = useState(null);
+  const [settings, setSettings] = useState(readCachedCustomProjectSettings);
   const [areaType, setAreaType] = useState("insideDhaka");
   const [areaId, setAreaId] = useState("");
   const [optionId, setOptionId] = useState("");
@@ -23,10 +35,34 @@ export default function CustomProjectPage({ lang = "en" }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetch(`${API}/api/custom-project/settings`)
-      .then(r => r.json())
-      .then(data => { if (data.success) setSettings(data.settings); })
-      .catch(() => setMessage(bn ? "সেটিংস লোড করা যায়নি।" : "Could not load project settings."));
+    const controller = new AbortController();
+
+    fetch(`${API}/api/custom-project/settings`, { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error("Could not load project settings.");
+        return response.json();
+      })
+      .then(data => {
+        if (!data.success || !data.settings) return;
+
+        setSettings(data.settings);
+        try {
+          localStorage.setItem(
+            CUSTOM_PROJECT_SETTINGS_CACHE_KEY,
+            JSON.stringify(data.settings)
+          );
+        } catch {
+          // The page remains usable when browser storage is unavailable.
+        }
+      })
+      .catch(error => {
+        if (error.name === "AbortError") return;
+        if (!readCachedCustomProjectSettings()) {
+          setMessage(bn ? "সেটিংস লোড করা যায়নি।" : "Could not load project settings.");
+        }
+      });
+
+    return () => controller.abort();
   }, [bn]);
 
   const areas = settings?.[areaType] || [];
