@@ -9,6 +9,7 @@ import CourierProviderSettings from "./CourierProviderSettings";
 import SupplyDashboard from "../shared/SupplyDashboard";
 import SupplyStockDashboard from "../shared/SupplyStockDashboard";
 import AdminBarcodeManager from "./AdminBarcodeManager";
+import AdminCustomProjectSettings from "./AdminCustomProjectSettings";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
@@ -110,6 +111,7 @@ function readAdminTabCache() {
     "supplyStock",
     "messages",
     "paymentDelivery",
+    "customProjects",
     "courier",
     "history",
     "generalSettings",
@@ -2093,6 +2095,12 @@ const deleteOrder = async (order) => {
       icon: "💳",
     },
     {
+      id: "customProjects",
+      label: "Custom Project Settings",
+      labelBn: "কাস্টম প্রজেক্ট সেটিংস",
+      icon: "🤖",
+    },
+    {
       id: "courier",
       label: "Courier Orders",
       labelBn: "কুরিয়ার অর্ডার",
@@ -2127,8 +2135,10 @@ const pageTitle =
         ? t("Customer Messages", "গ্রাহকের মেসেজ")
         : tab === "paymentDelivery"
           ? t("Payment & Delivery Settings", "পেমেন্ট ও ডেলিভারি সেটিংস")
-          : tab === "courier"
-            ? t("Courier Orders", "কুরিয়ার অর্ডার")
+          : tab === "customProjects"
+            ? t("Custom Project Settings", "কাস্টম প্রজেক্ট সেটিংস")
+            : tab === "courier"
+              ? t("Courier Orders", "কুরিয়ার অর্ডার")
             : tab === "supply"
             ? t("Supply", "সাপ্লাই")
             : tab === "history"
@@ -2585,6 +2595,10 @@ const pageTitle =
               </>
             )}
           </section>
+        )}
+
+        {tab === "customProjects" && (
+          <AdminCustomProjectSettings lang={lang} />
         )}
 
         {tab === "stock" && (

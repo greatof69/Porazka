@@ -1,158 +1,105 @@
-import React from "react";
-import { CircuitBoard, MessageCircle, ArrowRight, Cpu, Lightbulb, ShieldCheck, Truck } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useMemo, useState } from "react";
+import { authFetch, getAuthUser } from "../utils/authSession";
+
+const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 export default function CustomProjectPage({ lang = "en" }) {
-  const navigate = useNavigate();
   const bn = lang === "bn";
+  const [settings, setSettings] = useState(null);
+  const [areaType, setAreaType] = useState("insideDhaka");
+  const [areaId, setAreaId] = useState("");
+  const [optionId, setOptionId] = useState("");
+  const [idea, setIdea] = useState("");
+  const [features, setFeatures] = useState("");
+  const [customerComponents, setCustomerComponents] = useState(false);
+  const [componentNotes, setComponentNotes] = useState("");
+  const [budget, setBudget] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const benefits = [
-    {
-      icon: Lightbulb,
-      title: bn ? "কাস্টম ডিজাইন" : "Custom Design",
-      description: bn ? "আপনার চাহিদা অনুযায়ী" : "Tailored to your needs",
-    },
-    {
-      icon: Cpu,
-      title: bn ? "বিশেষজ্ঞ সহায়তা" : "Expert Support",
-      description: bn ? "প্রজেক্ট পরিকল্পনায় সহায়তা" : "Guidance from experienced engineers",
-    },
-    {
-      icon: ShieldCheck,
-      title: bn ? "মানসম্মত কম্পোনেন্ট" : "Quality Components",
-      description: bn ? "নির্ভরযোগ্য যন্ত্রাংশ" : "Reliable and tested parts",
-    },
-    {
-      icon: Truck,
-      title: bn ? "সময়মতো ডেলিভারি" : "On-Time Delivery",
-      description: bn ? "সময়কে গুরুত্ব দিয়ে" : "Because your time matters",
-    },
-  ];
+  useEffect(() => {
+    fetch(`${API}/api/custom-project/settings`)
+      .then(r => r.json())
+      .then(data => { if (data.success) setSettings(data.settings); })
+      .catch(() => setMessage(bn ? "সেটিংস লোড করা যায়নি।" : "Could not load project settings."));
+  }, [bn]);
 
-  return (
-    <section className="pb-custom-project">
-      <div className="pb-custom-hero">
-        <div className="pb-custom-hero-copy">
-          <span className="pb-custom-eyebrow">
-            {bn ? "কাস্টম প্রজেক্ট" : "CUSTOM PROJECTS"}
-          </span>
+  const areas = settings?.[areaType] || [];
+  const selectedArea = areas.find(a => a.id === areaId) || areas.find(a => a.enabled);
+  const options = (selectedArea?.options || []).filter(o => o.enabled);
+  const selectedOption = options.find(o => o.id === optionId) || options[0];
 
-          <h1>
-            {bn ? (
-              <>আপনার আইডিয়ায় তৈরি হোক <span>রোবোটিক্স প্রজেক্ট</span></>
-            ) : (
-              <>Build Your Custom <span>Robotics Project</span></>
-            )}
-          </h1>
+  useEffect(() => {
+    setAreaId(areas.find(a => a.enabled)?.id || "");
+  }, [areaType, settings]);
+  useEffect(() => {
+    setOptionId(selectedArea?.options?.find(o => o.enabled)?.id || "");
+  }, [areaId, settings]);
 
-          <p>
-            {bn
-              ? "আপনার প্রজেক্টের আইডিয়া, প্রয়োজনীয় ফিচার ও বাজেট জানান। আপনার প্রয়োজন অনুযায়ী রোবোটিক্স সমাধান তৈরিতে আমরা সাহায্য করব।"
-              : "Share your project idea, required features, and budget. We’ll help you plan and build a robotics solution tailored to your needs."}
-          </p>
+  const deliveryEstimate = useMemo(() => {
+    if (!selectedOption) return "";
+    if (selectedOption.pricingType === "fixed") return `৳${selectedOption.fixedPrice}`;
+    if (selectedOption.pricingType === "range") return `৳${selectedOption.minPrice}–৳${selectedOption.maxPrice}`;
+    if (selectedOption.pricingType === "app") return bn ? "অ্যাপের প্রকৃত ভাড়া অনুযায়ী" : "As per app fare";
+    return bn ? "ওজন অনুযায়ী Admin নির্ধারিত" : "Weight-based rate set by Admin";
+  }, [selectedOption, bn]);
 
-          <button
-            type="button"
-            className="pb-custom-cta"
-            onClick={() => navigate("/contact")}
-          >
-            <MessageCircle size={18} />
-            {bn ? "প্রজেক্ট নিয়ে আলোচনা করুন" : "Discuss Your Project"}
-            <ArrowRight size={18} />
-          </button>
-        </div>
+  async function submit(e) {
+    e.preventDefault();
+    setMessage("");
+    setBusy(true);
+    try {
+      const response = await authFetch(`${API}/api/custom-project/requests`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idea, features, customerComponents, componentNotes,
+          budget: budget === "" ? null : Number(budget),
+          delivery: { areaType, areaId: selectedArea?.id, optionId: selectedOption?.id }
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || "Request could not be submitted.");
+      setMessage((bn ? "আপনার অনুরোধ জমা হয়েছে। Request ID: " : "Request submitted. Request ID: ") + data.request.requestNumber);
+      setIdea(""); setFeatures(""); setComponentNotes(""); setBudget("");
+    } catch (err) { setMessage(err.message); }
+    finally { setBusy(false); }
+  }
 
-        <div className="pb-custom-hero-art" aria-hidden="true">
-          <CircuitBoard size={150} strokeWidth={0.8} />
-          <Cpu size={70} strokeWidth={1.1} />
-        </div>
-      </div>
+  if (!settings) return <main className="pb-custom-project"><p>{bn ? "লোড হচ্ছে..." : "Loading custom project options…"}</p>{message && <p role="alert">{message}</p>}</main>;
+  if (!settings.enabled) return <main className="pb-custom-project"><h1>{bn ? "কাস্টম প্রজেক্ট আপাতত বন্ধ" : "Custom project requests are currently closed."}</h1></main>;
 
-      <section className="pb-custom-benefits">
-        <div className="pb-custom-section-heading">
-          <h2>{bn ? "আমাদের কেন বেছে নেবেন?" : "Why Choose Us?"}</h2>
-          <p>
-            {bn
-              ? "আপনার ধারণা থেকে বাস্তব প্রোটোটাইপ তৈরিতে পাশে আছি।"
-              : "From concept to completion, we help turn your ideas into working prototypes."}
-          </p>
-        </div>
-
-        <div className="pb-custom-benefit-grid">
-          {benefits.map(({ icon: Icon, title, description }) => (
-            <article className="pb-custom-benefit" key={title}>
-              <div className="pb-custom-benefit-icon">
-                <Icon size={27} />
-              </div>
-              <h3>{title}</h3>
-              <p>{description}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="pb-custom-steps">
-        <div className="pb-custom-section-heading">
-          <h2>{bn ? "যেভাবে শুরু করবেন" : "How It Works"}</h2>
-          <p>
-            {bn
-              ? "আপনার আইডিয়া থেকে প্রজেক্ট তৈরির সহজ তিনটি ধাপ।"
-              : "Three simple steps to get your robotics project started."}
-          </p>
-        </div>
-
-        <div className="pb-custom-step-grid">
-          <article className="pb-custom-step">
-            <span>01</span>
-            <h3>{bn ? "আইডিয়া শেয়ার করুন" : "Share Your Idea"}</h3>
-            <p>
-              {bn
-                ? "প্রজেক্টের উদ্দেশ্য, ফিচার ও বাজেট জানান।"
-                : "Tell us the purpose, features, and budget for your project."}
-            </p>
-          </article>
-
-          <article className="pb-custom-step">
-            <span>02</span>
-            <h3>{bn ? "পরিকল্পনা ও আলোচনা" : "Plan Together"}</h3>
-            <p>
-              {bn
-                ? "প্রয়োজনীয় কম্পোনেন্ট ও সম্ভাব্য সমাধান নিয়ে আলোচনা করুন।"
-                : "Discuss suitable components and possible solutions."}
-            </p>
-          </article>
-
-          <article className="pb-custom-step">
-            <span>03</span>
-            <h3>{bn ? "প্রজেক্ট তৈরি" : "Build Your Project"}</h3>
-            <p>
-              {bn
-                ? "পরিকল্পনা অনুযায়ী প্রজেক্ট তৈরির পরবর্তী ধাপ শুরু করুন।"
-                : "Move forward with building your project based on the agreed plan."}
-            </p>
-          </article>
-        </div>
-      </section>
-
-      <section className="pb-custom-bottom-cta">
-        <div>
-          <h2>{bn ? "আপনার কি একটি ইউনিক আইডিয়া আছে?" : "Have a unique idea?"}</h2>
-          <p>
-            {bn
-              ? "চলুন, একসাথে আপনার আইডিয়াকে বাস্তবে রূপ দিই।"
-              : "Let’s bring your idea to life together."}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          className="pb-custom-cta"
-          onClick={() => navigate("/contact")}
-        >
-          {bn ? "যোগাযোগ করুন" : "Contact Us"}
-          <ArrowRight size={18} />
-        </button>
-      </section>
-    </section>
-  );
+  return <main className="pb-custom-project" style={{ maxWidth: 900, margin: "0 auto", padding: "28px 18px" }}>
+    <header className="pb-custom-hero-copy">
+      <span className="pb-custom-eyebrow">CUSTOM PROJECTS</span>
+      <h1>{bn ? "আপনার রোবোটিক্স আইডিয়া বাস্তবায়ন করুন" : "Build Your Custom Robotics Project"}</h1>
+      <p>{bn ? "প্রজেক্টের বিবরণ দিন। PreBotix টিম যাচাই করে কাজের সময় ও চূড়ান্ত মূল্য জানাবে।" : "Describe your idea. The PreBotix team will review it and confirm working hours and the final quote."}</p>
+      <p><strong>{bn ? "ডেভেলপমেন্ট রেট:" : "Development rate:"}</strong> ৳{settings.hourlyRate} / {bn ? "ঘণ্টা" : "hour"} · {bn ? "কোনো অগ্রিম নয়; COD" : "No advance payment; COD"}</p>
+    </header>
+    <form onSubmit={submit} style={{ display: "grid", gap: 14, marginTop: 24 }}>
+      <label>{bn ? "আপনার প্রজেক্ট আইডিয়া" : "Project idea"}<textarea required minLength={10} maxLength={5000} value={idea} onChange={e => setIdea(e.target.value)} rows={5} style={{ display: "block", width: "100%" }} /></label>
+      <label>{bn ? "প্রয়োজনীয় ফিচার" : "Required features"}<textarea maxLength={3000} value={features} onChange={e => setFeatures(e.target.value)} rows={3} style={{ display: "block", width: "100%" }} /></label>
+      <label><input type="checkbox" checked={customerComponents} onChange={e => setCustomerComponents(e.target.checked)} /> {bn ? "আমি নিজের কম্পোনেন্ট সরবরাহ করব" : "I will provide my own components"}</label>
+      {customerComponents && <label>{bn ? "কম্পোনেন্টের বিবরণ" : "Component details"}<textarea value={componentNotes} onChange={e => setComponentNotes(e.target.value)} rows={2} style={{ display: "block", width: "100%" }} /></label>}
+      <label>{bn ? "আপনার বাজেট (ঐচ্ছিক)" : "Your budget (optional)"}<input type="number" min="0" value={budget} onChange={e => setBudget(e.target.value)} /></label>
+      <fieldset style={{ display: "grid", gap: 10 }}>
+        <legend>{bn ? "রিটার্ন ডেলিভারি এলাকা" : "Return delivery area"}</legend>
+        <select value={areaType} onChange={e => setAreaType(e.target.value)}>
+          <option value="insideDhaka">{bn ? "ঢাকার ভিতরে" : "Inside Dhaka City Corporation"}</option>
+          <option value="outsideDhaka">{bn ? "ঢাকার বাইরে" : "Outside Dhaka"}</option>
+        </select>
+        <select value={selectedArea?.id || ""} onChange={e => setAreaId(e.target.value)}>
+          {areas.filter(a => a.enabled).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+        <select value={selectedOption?.id || ""} onChange={e => setOptionId(e.target.value)}>
+          {options.map(o => <option key={o.id} value={o.id}>{o.name} — {o.deliveryTime}</option>)}
+        </select>
+        {selectedOption && <p>{bn ? "আনুমানিক ডেলিভারি চার্জ:" : "Delivery charge:"} <strong>{deliveryEstimate}</strong></p>}
+      </fieldset>
+      <p>{bn ? "প্রথম Pickup Charge PreBotix বহন করবে। Return Delivery Charge Customer বহন করবেন। চূড়ান্ত চার্জ Admin নিশ্চিত করবেন।" : "PreBotix pays the initial pickup charge. The customer pays the return delivery charge. Admin confirms the final charge."}</p>
+      <button type="submit" disabled={busy || !selectedArea || !selectedOption}>{busy ? (bn ? "জমা হচ্ছে…" : "Submitting…") : (bn ? "প্রজেক্ট রিকোয়েস্ট জমা দিন" : "Submit Project Request")}</button>
+      {message && <p role="status">{message}</p>}
+      {!getAuthUser() && <small>{bn ? "রিকোয়েস্ট জমা দিতে আগে লগইন করুন।" : "Please log in before submitting your request."}</small>}
+    </form>
+  </main>;
 }
