@@ -2616,12 +2616,6 @@ const handleProductImageSettled = useCallback((productId) => {
         </div>
       )}
 
-      {productsLoaded && productsRefreshing && (
-        <div className="toast-notice" role="status">
-          {lang === "bn" ? "প্রোডাক্ট লোড হচ্ছে..." : "Loading products..."}
-        </div>
-      )}
-
       {notice && (
         <div className="toast-notice" role="status">
           {notice}
