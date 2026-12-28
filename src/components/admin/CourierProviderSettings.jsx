@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from "react";
 
 const PROVIDERS = [
@@ -97,9 +98,24 @@ const styles = {
     cursor: "pointer",
     fontWeight: 600,
   },
+  success: {
+    color: "#166534",
+    background: "#dcfce7",
+  },
+  failed: {
+    color: "#991b1b",
+    background: "#fee2e2",
+  },
 };
 
-function Field({ label, value, onChange, type = "text", placeholder = "", disabled = false }) {
+function Field({
+  label,
+  value,
+  onChange,
+  type = "text",
+  placeholder = "",
+  disabled = false,
+}) {
   return (
     <div style={styles.field}>
       <label style={styles.label}>{label}</label>
@@ -139,9 +155,11 @@ export default function CourierProviderSettings({ request }) {
   const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testingProviderId, setTestingProviderId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  // Load configured courier providers
   const loadProviders = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -160,38 +178,52 @@ export default function CourierProviderSettings({ request }) {
     loadProviders();
   }, [loadProviders]);
 
+  // Update form fields
   const updateForm = (key, value) => {
-    setForm((previous) => ({ ...previous, [key]: value }));
+    setForm((previous) => ({
+      ...previous,
+      [key]: value,
+    }));
   };
 
   const updateSetting = (key, value) => {
     setForm((previous) => ({
       ...previous,
-      settings: { ...previous.settings, [key]: value },
+      settings: {
+        ...previous.settings,
+        [key]: value,
+      },
     }));
   };
 
   const updateCredential = (key, value) => {
     setForm((previous) => ({
       ...previous,
-      credentials: { ...previous.credentials, [key]: value },
+      credentials: {
+        ...previous.credentials,
+        [key]: value,
+      },
     }));
   };
 
+  // Reset create form
   const startCreate = () => {
     setForm(emptyForm());
     setMessage("");
     setError("");
   };
 
+  // Save new courier provider
   const saveProvider = async (event) => {
     event.preventDefault();
+
     setSaving(true);
     setMessage("");
     setError("");
 
     try {
       const zones = JSON.parse(form.zonesText || "[]");
+
       if (!Array.isArray(zones)) {
         throw new Error("Zones must be a JSON array.");
       }
@@ -213,7 +245,8 @@ export default function CourierProviderSettings({ request }) {
         zones,
       };
 
-      payload.code = form.name.trim()
+      payload.code = form.name
+        .trim()
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "");
@@ -234,8 +267,12 @@ export default function CourierProviderSettings({ request }) {
         body: JSON.stringify(payload),
       });
 
-      setMessage(result.message || "Courier provider added successfully.");
+      setMessage(
+        result.message || "Courier provider added successfully."
+      );
+
       setForm(emptyForm());
+
       await loadProviders();
     } catch (err) {
       setError(err.message || "Could not add courier provider.");
@@ -244,130 +281,268 @@ export default function CourierProviderSettings({ request }) {
     }
   };
 
+  // Test courier provider API connection
+  const testProvider = async (provider) => {
+    if (!provider?._id || testingProviderId) {
+      return;
+    }
+
+    setTestingProviderId(provider._id);
+    setMessage("");
+    setError("");
+
+    try {
+      const result = await request(
+        `/courier-providers/${provider._id}/test`,
+        {
+          method: "POST",
+        }
+      );
+
+      setMessage(
+        result.message || `${provider.name} connection test completed.`
+      );
+
+      await loadProviders();
+    } catch (err) {
+      await loadProviders();
+
+      setError(
+        err.message || `${provider.name} connection test failed.`
+      );
+    } finally {
+      setTestingProviderId("");
+    }
+  };
+
   const credentialFields = CREDENTIAL_FIELDS[form.adapter] || [];
 
   return (
     <section style={styles.panel}>
-      <div style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: 12,
-      }}>
+      {/* Header */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 12,
+        }}
+      >
         <div>
-          <h3 style={{ margin: 0, fontSize: 19 }}>Courier Provider Settings</h3>
+          <h3 style={{ margin: 0, fontSize: 19 }}>
+            Courier Provider Settings
+          </h3>
+
           <p style={{ margin: "6px 0 0", fontSize: 13, opacity: 0.75 }}>
-            Manage courier companies, API configuration and default delivery provider.
+            Manage courier companies, API configuration and default delivery
+            provider.
           </p>
         </div>
 
-        <button type="button" style={styles.primary} onClick={startCreate}>
+        <button
+          type="button"
+          style={styles.primary}
+          onClick={startCreate}
+        >
           + Add Courier
         </button>
       </div>
 
+      {/* Success message */}
       {message && (
-        <div role="status" style={{
-          marginTop: 14,
-          padding: 11,
-          borderRadius: 8,
-          background: "#dcfce7",
-          color: "#166534",
-          fontSize: 13,
-        }}>{message}</div>
+        <div
+          role="status"
+          style={{
+            ...styles.success,
+            marginTop: 14,
+            padding: 11,
+            borderRadius: 8,
+            fontSize: 13,
+          }}
+        >
+          {message}
+        </div>
       )}
 
+      {/* Error message */}
       {error && (
-        <div role="alert" style={{
-          marginTop: 14,
-          padding: 11,
-          borderRadius: 8,
-          background: "#fee2e2",
-          color: "#991b1b",
-          fontSize: 13,
-        }}>{error}</div>
+        <div
+          role="alert"
+          style={{
+            ...styles.failed,
+            marginTop: 14,
+            padding: 11,
+            borderRadius: 8,
+            fontSize: 13,
+          }}
+        >
+          {error}
+        </div>
       )}
 
+      {/* Configured providers */}
       <div style={{ marginTop: 18 }}>
-        <h4 style={{ margin: "0 0 10px" }}>Configured Providers</h4>
+        <h4 style={{ margin: "0 0 10px" }}>
+          Configured Providers
+        </h4>
 
         {loading ? (
           <p>Loading courier providers...</p>
         ) : providers.length === 0 ? (
-          <p style={{ opacity: 0.7 }}>No courier providers configured yet.</p>
+          <p style={{ opacity: 0.7 }}>
+            No courier providers configured yet.
+          </p>
         ) : (
           <div style={{ display: "grid", gap: 10 }}>
-            {providers.map((provider) => (
-              <div key={provider._id} style={{
-                border: "1px solid #e5e7eb",
-                borderRadius: 10,
-                padding: 13,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: 12,
-              }}>
-                <div style={{ minWidth: 180, flex: 1 }}>
-                  <div style={{
+            {providers.map((provider) => {
+              const isTesting = testingProviderId === provider._id;
+
+              return (
+                <div
+                  key={provider._id}
+                  style={{
+                    border: "1px solid #e5e7eb",
+                    borderRadius: 10,
+                    padding: 13,
                     display: "flex",
+                    justifyContent: "space-between",
                     alignItems: "center",
                     flexWrap: "wrap",
-                    gap: 8,
-                  }}>
-                    <strong>{provider.name}</strong>
-                    {provider.isDefault && (
-                      <span style={{
-                        fontSize: 11,
-                        padding: "3px 7px",
-                        borderRadius: 20,
-                        background: "#dbeafe",
-                        color: "#1d4ed8",
-                      }}>DEFAULT</span>
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ minWidth: 180, flex: 1 }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: 8,
+                      }}
+                    >
+                      <strong>{provider.name}</strong>
+
+                      {provider.isDefault && (
+                        <span
+                          style={{
+                            fontSize: 11,
+                            padding: "3px 7px",
+                            borderRadius: 20,
+                            background: "#dbeafe",
+                            color: "#1d4ed8",
+                          }}
+                        >
+                          DEFAULT
+                        </span>
+                      )}
+
+                      <span
+                        style={{
+                          fontSize: 11,
+                          padding: "3px 7px",
+                          borderRadius: 20,
+                          background: provider.enabled
+                            ? "#dcfce7"
+                            : "#f3f4f6",
+                          color: provider.enabled
+                            ? "#166534"
+                            : "#6b7280",
+                        }}
+                      >
+                        {provider.enabled ? "Enabled" : "Disabled"}
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        fontSize: 12,
+                        opacity: 0.7,
+                        marginTop: 5,
+                      }}
+                    >
+                      {provider.adapter.toUpperCase()}
+                      {" · "}
+                      {provider.environment}
+                      {" · "}
+                      {provider.hasCredentials ||
+                      provider.adapter === "pathao"
+                        ? "Credentials configured"
+                        : "Credentials missing"}
+                    </div>
+
+                    <div style={{ fontSize: 12, marginTop: 5 }}>
+                      Connection:{" "}
+                      <strong
+                        style={{
+                          color:
+                            provider.lastConnectionTestStatus === "success"
+                              ? "#16a34a"
+                              : provider.lastConnectionTestStatus === "failed"
+                                ? "#dc2626"
+                                : "inherit",
+                        }}
+                      >
+                        {provider.lastConnectionTestStatus === "success"
+                          ? "Successful"
+                          : provider.lastConnectionTestStatus === "failed"
+                            ? "Failed"
+                            : "Not tested"}
+                      </strong>
+
+                      {provider.lastConnectionTestMessage
+                        ? ` — ${provider.lastConnectionTestMessage}`
+                        : ""}
+                    </div>
+
+                    {provider.lastConnectionTestAt && (
+                      <div
+                        style={{
+                          fontSize: 11,
+                          opacity: 0.65,
+                          marginTop: 4,
+                        }}
+                      >
+                        Last tested:{" "}
+                        {new Date(
+                          provider.lastConnectionTestAt
+                        ).toLocaleString()}
+                      </div>
                     )}
-                    <span style={{
-                      fontSize: 11,
-                      padding: "3px 7px",
-                      borderRadius: 20,
-                      background: provider.enabled ? "#dcfce7" : "#f3f4f6",
-                      color: provider.enabled ? "#166534" : "#6b7280",
-                    }}>{provider.enabled ? "Enabled" : "Disabled"}</span>
                   </div>
 
-                  <div style={{ fontSize: 12, opacity: 0.7, marginTop: 5 }}>
-                    {provider.adapter.toUpperCase()} · {provider.environment}
-                    {" · "}
-                    {provider.hasCredentials || provider.adapter === "pathao"
-                      ? "Credentials configured"
-                      : "Credentials missing"}
-                  </div>
-
-                  <div style={{ fontSize: 12, marginTop: 5 }}>
-                    Connection: {
-                      provider.lastConnectionTestStatus === "success"
-                        ? "Successful"
-                        : provider.lastConnectionTestStatus === "failed"
-                          ? "Failed"
-                          : "Not tested"
-                    }
-                    {provider.lastConnectionTestMessage
-                      ? ` — ${provider.lastConnectionTestMessage}`
-                      : ""}
-                  </div>
+                  {/* Test Connection button */}
+                  <button
+                    type="button"
+                    style={{
+                      ...styles.button,
+                      background: isTesting ? "#f3f4f6" : "#eff6ff",
+                      borderColor: "#93c5fd",
+                      color: "#1d4ed8",
+                      opacity: testingProviderId && !isTesting ? 0.5 : 1,
+                      cursor: testingProviderId ? "not-allowed" : "pointer",
+                    }}
+                    disabled={Boolean(testingProviderId)}
+                    onClick={() => testProvider(provider)}
+                  >
+                    {isTesting ? "Testing..." : "Test Connection"}
+                  </button>
                 </div>
-
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
 
-      <form onSubmit={saveProvider} style={{
-        marginTop: 22,
-        paddingTop: 18,
-        borderTop: "1px solid #e5e7eb",
-      }}>
+      {/* Add courier provider form */}
+      <form
+        onSubmit={saveProvider}
+        style={{
+          marginTop: 22,
+          paddingTop: 18,
+          borderTop: "1px solid #e5e7eb",
+        }}
+      >
         <h4 style={{ margin: "0 0 14px" }}>
           Add New Courier Provider
         </h4>
@@ -411,7 +586,10 @@ export default function CourierProviderSettings({ request }) {
           />
         </div>
 
-        <h4 style={{ margin: "20px 0 12px" }}>API Credentials</h4>
+        {/* API credentials */}
+        <h4 style={{ margin: "20px 0 12px" }}>
+          API Credentials
+        </h4>
 
         {form.adapter === "pathao" ? (
           <p style={{ fontSize: 13, opacity: 0.75 }}>
@@ -432,16 +610,21 @@ export default function CourierProviderSettings({ request }) {
                 />
               ))}
             </div>
+
             {form.adapter === "paperfly" && (
               <p style={{ fontSize: 12, color: "#b45309" }}>
-                Paperfly credentials are stored securely, but API testing and
-                booking are not enabled until the official merchant API flow is verified.
+                Paperfly credentials are stored securely, but API testing
+                and booking are not enabled until the official merchant API
+                flow is verified.
               </p>
             )}
           </>
         )}
 
-        <h4 style={{ margin: "20px 0 12px" }}>Pickup & Parcel Settings</h4>
+        {/* Pickup settings */}
+        <h4 style={{ margin: "20px 0 12px" }}>
+          Pickup & Parcel Settings
+        </h4>
 
         <div style={styles.grid}>
           <Field
@@ -449,29 +632,34 @@ export default function CourierProviderSettings({ request }) {
             value={form.settings.storeId}
             onChange={(value) => updateSetting("storeId", value)}
           />
+
           <Field
             label="Default Weight (kg)"
             value={form.settings.defaultWeight}
             onChange={(value) => updateSetting("defaultWeight", value)}
             type="number"
           />
+
           <Field
             label="Delivery Type"
             value={form.settings.deliveryType}
             onChange={(value) => updateSetting("deliveryType", value)}
             type="number"
           />
+
           <Field
             label="Item Type"
             value={form.settings.itemType}
             onChange={(value) => updateSetting("itemType", value)}
             type="number"
           />
+
           <Field
             label="Pickup Phone"
             value={form.settings.pickupPhone}
             onChange={(value) => updateSetting("pickupPhone", value)}
           />
+
           <Field
             label="Pickup Address"
             value={form.settings.pickupAddress}
@@ -479,11 +667,17 @@ export default function CourierProviderSettings({ request }) {
           />
         </div>
 
+        {/* Delivery zones */}
         <div style={{ marginTop: 18 }}>
-          <label style={styles.label}>Delivery Zones (JSON array)</label>
+          <label style={styles.label}>
+            Delivery Zones (JSON array)
+          </label>
+
           <textarea
             value={form.zonesText}
-            onChange={(event) => updateForm("zonesText", event.target.value)}
+            onChange={(event) =>
+              updateForm("zonesText", event.target.value)
+            }
             rows={7}
             spellCheck={false}
             style={{
@@ -492,34 +686,47 @@ export default function CourierProviderSettings({ request }) {
               fontFamily: "monospace",
             }}
           />
+
           <p style={{ fontSize: 12, opacity: 0.7 }}>
             Each entry needs cityName. Optional fields: country, cityId,
             zoneName, zoneId, areaName, areaId, enabled.
           </p>
         </div>
 
-        <label style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          marginTop: 14,
-          fontSize: 13,
-        }}>
+        {/* Enable provider */}
+        <label
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            marginTop: 14,
+            fontSize: 13,
+          }}
+        >
           <input
             type="checkbox"
             checked={form.enabled}
-            onChange={(event) => updateForm("enabled", event.target.checked)}
+            onChange={(event) =>
+              updateForm("enabled", event.target.checked)
+            }
           />
           Enable this courier provider
         </label>
 
-        <div style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 9,
-          marginTop: 18,
-        }}>
-          <button type="submit" style={styles.primary} disabled={saving}>
+        {/* Form actions */}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 9,
+            marginTop: 18,
+          }}
+        >
+          <button
+            type="submit"
+            style={styles.primary}
+            disabled={saving}
+          >
             {saving ? "Saving..." : "Add Provider"}
           </button>
 
@@ -527,16 +734,20 @@ export default function CourierProviderSettings({ request }) {
             type="button"
             style={styles.button}
             onClick={startCreate}
-          >Clear Form</button>
+          >
+            Clear Form
+          </button>
 
           <button
             type="button"
             style={styles.button}
             onClick={loadProviders}
-          >Refresh Providers</button>
+            disabled={loading}
+          >
+            {loading ? "Refreshing..." : "Refresh Providers"}
+          </button>
         </div>
       </form>
     </section>
   );
 }
-
