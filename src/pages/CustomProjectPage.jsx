@@ -114,7 +114,7 @@ export default function CustomProjectPage({ lang = "en" }) {
     <main className="pb-custom-project pb-custom-page">
       <section className="pb-custom-hero">
         <div className="pb-custom-hero-copy">
-          <span className="pb-custom-eyebrow"><Sparkles size={14} /> {bn ? "PREBOTIX কাস্টম স্টুডিও" : "PREBOTIX CUSTOM STUDIO"}</span>
+          <span className="pb-custom-eyebrow"><Sparkles size={14} /> {bn ? "PORAZKA কাস্টম স্টুডিও" : "PORAZKA CUSTOM STUDIO"}</span>
           <h1>{bn ? <>আপনার কল্পনা থেকে তৈরি হোক <span>বাস্তব রোবোটিক্স</span></> : <>Turn Your Idea Into <span>Real Robotics</span></>}</h1>
           <p>{bn ? "আপনার রোবট বা ইলেকট্রনিক্স প্রজেক্টের ধারণা জানান। আমাদের টিম পরিকল্পনা, ডেভেলপমেন্ট সময় এবং চূড়ান্ত কোটেশন নিশ্চিত করবে।" : "Tell us what you want to build. Our team will review your concept, estimate the development time, and confirm a clear final quote."}</p>
           <div className="pb-custom-hero-pills"><span><Clock3 size={15} /> {bn ? "ঘণ্টাভিত্তিক মূল্য" : "Hourly development"}</span><span><Wallet size={15} /> {bn ? "কোনো অগ্রিম নয়" : "No advance payment"}</span></div>
@@ -131,7 +131,7 @@ export default function CustomProjectPage({ lang = "en" }) {
       </section>
 
       <section className="pb-custom-benefits">
-        <div className="pb-custom-section-heading"><span>{bn ? "কেন PREBOTIX" : "WHY PREBOTIX"}</span><h2>{bn ? "আইডিয়া থেকে বাস্তব প্রজেক্ট" : "From Concept to Creation"}</h2><p>{bn ? "আপনার প্রজেক্ট তৈরির প্রতিটি ধাপে আমরা পাশে থাকব।" : "Thoughtful support at every stage of bringing your project to life."}</p></div>
+        <div className="pb-custom-section-heading"><span>{bn ? "কেন Porażka" : "WHY PORAŻKA"}</span><h2>{bn ? "আইডিয়া থেকে বাস্তব প্রজেক্ট" : "From Concept to Creation"}</h2><p>{bn ? "আপনার প্রজেক্ট তৈরির প্রতিটি ধাপে আমরা পাশে থাকব।" : "Thoughtful support at every stage of bringing your project to life."}</p></div>
         <div className="pb-custom-benefit-grid">{benefits.map(({icon: Icon,title,desc})=><article className="pb-custom-benefit" key={title}><div className="pb-custom-benefit-icon"><Icon size={25}/></div><h3>{title}</h3><p>{desc}</p></article>)}</div>
       </section>
 
@@ -142,10 +142,10 @@ export default function CustomProjectPage({ lang = "en" }) {
           <label className="pb-custom-field pb-custom-field-full"><span>{bn ? "প্রজেক্টের আইডিয়া *" : "Project idea *"}</span><textarea required minLength={10} maxLength={5000} value={idea} onChange={e=>setIdea(e.target.value)} rows={4} placeholder={bn ? "আপনি কী ধরনের রোবট বা ডিভাইস তৈরি করতে চান?" : "Describe the robot, device, or solution you have in mind…"}/><small>{bn ? "কমপক্ষে ১০ অক্ষর লিখুন" : "At least 10 characters"}</small></label>
           <label className="pb-custom-field pb-custom-field-full"><span>{bn ? "প্রয়োজনীয় ফিচার" : "Required features"}</span><textarea maxLength={3000} value={features} onChange={e=>setFeatures(e.target.value)} rows={3} placeholder={bn ? "যেমন: obstacle avoidance, Bluetooth control…" : "e.g. obstacle avoidance, Bluetooth control, line following…"}/></label>
           <div className="pb-custom-choice-wrap"><span className="pb-custom-field-label">{bn ? "কম্পোনেন্ট কে সরবরাহ করবে?" : "Who will provide the components?"}</span><div className="pb-custom-choice-grid">
-            <button type="button" className={`pb-custom-choice ${!customerComponents?"is-selected":""}`} onClick={()=>setCustomerComponents(false)}><span className="pb-custom-choice-icon"><PackageCheck/></span><span><strong>{bn ? "PreBotix সরবরাহ করবে" : "PreBotix supplies"}</strong><small>{bn ? "কম্পোনেন্টসহ সম্পূর্ণ প্রজেক্ট" : "Complete build with components"}</small></span><i>{!customerComponents&&<CheckCircle2 size={18}/>}</i></button>
+            <button type="button" className={`pb-custom-choice ${!customerComponents?"is-selected":""}`} onClick={()=>setCustomerComponents(false)}><span className="pb-custom-choice-icon"><PackageCheck/></span><span><strong>{bn ? "Porażka সরবরাহ করবে" : "Porażka supplies"}</strong><small>{bn ? "কম্পোনেন্টসহ সম্পূর্ণ প্রজেক্ট" : "Complete build with components"}</small></span><i>{!customerComponents&&<CheckCircle2 size={18}/>}</i></button>
             <button type="button" className={`pb-custom-choice ${customerComponents?"is-selected":""}`} onClick={()=>setCustomerComponents(true)}><span className="pb-custom-choice-icon"><Cpu/></span><span><strong>{bn ? "আমি সরবরাহ করব" : "I will provide"}</strong><small>{bn ? "নিজের কম্পোনেন্ট দিয়ে তৈরি" : "Build using my own components"}</small></span><i>{customerComponents&&<CheckCircle2 size={18}/>}</i></button>
           </div></div>
-          {customerComponents&&<label className="pb-custom-field pb-custom-field-full"><span>{bn ? "কম্পোনেন্টের বিবরণ" : "Component details"}</span><textarea value={componentNotes} onChange={e=>setComponentNotes(e.target.value)} rows={2} placeholder={bn ? "কম্পোনেন্টের নাম ও পরিমাণ লিখুন…" : "List the components and quantities you already have…"}/><small>{bn ? "আপনার কম্পোনেন্ট আনার প্রাথমিক Pickup Charge PreBotix বহন করবে।" : "PreBotix covers the initial pickup charge for your components."}</small></label>}
+          {customerComponents&&<label className="pb-custom-field pb-custom-field-full"><span>{bn ? "কম্পোনেন্টের বিবরণ" : "Component details"}</span><textarea value={componentNotes} onChange={e=>setComponentNotes(e.target.value)} rows={2} placeholder={bn ? "কম্পোনেন্টের নাম ও পরিমাণ লিখুন…" : "List the components and quantities you already have…"}/><small>{bn ? "আপনার কম্পোনেন্ট আনার প্রাথমিক Pickup Charge Porażka বহন করবে।" : "Porażka covers the initial pickup charge for your components."}</small></label>}
           <label className="pb-custom-field"><span>{bn ? "আপনার বাজেট (ঐচ্ছিক)" : "Your budget (optional)"}</span><div className="pb-custom-input-with-icon"><Wallet size={17}/><input type="number" min="0" value={budget} onChange={e=>setBudget(e.target.value)} placeholder={bn ? "যেমন ৫০০০" : "e.g. 5000"}/><em>BDT</em></div></label>
           <div className="pb-custom-delivery-block"><div className="pb-custom-delivery-title"><MapPin size={18}/><div><strong>{bn ? "রিটার্ন ডেলিভারি" : "Return delivery"}</strong><small>{bn ? "তৈরি প্রজেক্টটি কোথায় পাঠাতে হবে?" : "Where should we send your completed project?"}</small></div></div>
             <div className="pb-custom-delivery-grid"><label className="pb-custom-field"><span>{bn ? "এলাকা" : "Area"}</span><select value={areaType} onChange={e=>setAreaType(e.target.value)}><option value="insideDhaka">{bn ? "ঢাকার ভিতরে" : "Inside Dhaka City Corporation"}</option><option value="outsideDhaka">{bn ? "ঢাকার বাইরে" : "Outside Dhaka"}</option></select></label>
@@ -154,7 +154,7 @@ export default function CustomProjectPage({ lang = "en" }) {
             </div>
             {selectedOption&&<div className="pb-custom-delivery-estimate"><span>{bn ? "আনুমানিক রিটার্ন চার্জ" : "Estimated return charge"}</span><strong>{deliveryEstimate}</strong><small>{bn ? "চূড়ান্ত চার্জ Admin নিশ্চিত করবেন।" : "Final charge will be confirmed by our team."}</small></div>}
           </div>
-          <div className="pb-custom-payment-note"><Truck size={19}/><p>{bn ? "প্রথম Pickup Charge PreBotix বহন করবে। Return Delivery Charge Customer বহন করবেন। কোনো অগ্রিম পেমেন্ট লাগবে না।" : "PreBotix pays the initial pickup charge. You pay the return delivery charge after the build. No advance payment is required."}</p></div>
+          <div className="pb-custom-payment-note"><Truck size={19}/><p>{bn ? "প্রথম Pickup Charge Porażka বহন করবে। Return Delivery Charge Customer বহন করবেন। কোনো অগ্রিম পেমেন্ট লাগবে না।" : "Porażka pays the initial pickup charge. You pay the return delivery charge after the build. No advance payment is required."}</p></div>
           {!getAuthUser()&&<p className="pb-custom-login-hint">{bn ? "রিকোয়েস্ট জমা দিতে আগে লগইন করুন।" : "Please log in before submitting your request."}</p>}
           <button className="pb-custom-submit" type="submit" disabled={busy||!selectedArea||!selectedOption}>{busy?(bn?"জমা হচ্ছে…":"Submitting request…"):(bn?"কাস্টম প্রজেক্ট রিকোয়েস্ট জমা দিন":"Submit custom project request")}<ArrowRight size={18}/></button>
           {message&&<p className="pb-custom-message" role="status">{message}</p>}
@@ -166,7 +166,7 @@ export default function CustomProjectPage({ lang = "en" }) {
         ["02",bn?"কোটেশন নিশ্চিত করুন":"Review your quote",bn?"আমরা কাজের ঘণ্টা, ডেভেলপমেন্ট চার্জ ও রিটার্ন চার্জ জানাব।":"We confirm the hours, development cost, and return delivery charge."],
         ["03",bn?"তৈরি ও ডেলিভারি":"Build & delivery",bn?"আপনার সম্মতির পর প্রজেক্ট তৈরি করে পাঠানো হবে।":"After your approval, we build and dispatch your project."]
       ].map(([n,t,d])=><article className="pb-custom-step" key={n}><span>{n}</span><h3>{t}</h3><p>{d}</p></article>)}</div></section>
-      <section className="pb-custom-bottom-cta"><div><h2>{bn ? "আপনার পরবর্তী রোবোটিক্স আইডিয়া কী?" : "Ready to build something extraordinary?"}</h2><p>{bn ? "আজই আপনার কাস্টম প্রজেক্ট রিকোয়েস্ট জমা দিন।" : "Share your idea and let’s make it real with PreBotix."}</p></div><a className="pb-custom-cta" href="#custom-request">{bn ? "শুরু করুন" : "Get started"}<ArrowRight size={17}/></a></section>
+      <section className="pb-custom-bottom-cta"><div><h2>{bn ? "আপনার পরবর্তী রোবোটিক্স আইডিয়া কী?" : "Ready to build something extraordinary?"}</h2><p>{bn ? "আজই আপনার কাস্টম প্রজেক্ট রিকোয়েস্ট জমা দিন।" : "Share your idea and let’s make it real with Porażka."}</p></div><a className="pb-custom-cta" href="#custom-request">{bn ? "শুরু করুন" : "Get started"}<ArrowRight size={17}/></a></section>
     </main>
   );
 }

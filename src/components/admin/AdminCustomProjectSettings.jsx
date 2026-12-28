@@ -45,7 +45,17 @@ export default function AdminCustomProjectSettings({ lang = "en" }) {
   }
   async function updateRequest(id, patch) {
     try {
-      await api(`requests/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+      const result = await api(`requests/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+      if (result.automation) {
+        setMessage(`Confirmation email: ${result.automation.email}; print queue: ${result.automation.print}.`);
+      }
+      await load();
+    } catch (e) { setError(e.message); }
+  }
+  async function printReceipt(id) {
+    try {
+      const result = await api(`requests/${id}/print`, { method: "POST", body: JSON.stringify({}) });
+      setMessage(`All project documents queued for local printing (${(result.jobs || []).length} documents).`);
       await load();
     } catch (e) { setError(e.message); }
   }
@@ -75,15 +85,17 @@ export default function AdminCustomProjectSettings({ lang = "en" }) {
       <p>{bn ? "Hourly rate, delivery area, option, time, fixed/range/app/weight rate—সব JSON settings থেকে পরিবর্তনযোগ্য।" : "You can customise every area, delivery option, time window, fixed/range/app/weight rate in these settings."}</p>
     </div>
     <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 14, padding: 20 }}>
-      <h2>{bn ? "Customer Project Requests" : "Customer Project Requests"}</h2>
+      <h2>{bn ? "Porażka Customer Project Requests" : "Porażka Customer Project Requests"}</h2>
       {requests.map(item => <article key={item._id} style={{ borderTop: "1px solid #e5e7eb", padding: "14px 0", display: "grid", gap: 8 }}>
         <strong>{item.requestNumber} — {item.customer?.name || item.customer?.email || "Customer"}</strong>
         <p style={{ whiteSpace: "pre-wrap" }}>{item.idea}</p>
         <small>{item.delivery?.labelSnapshot} · Hourly snapshot ৳{item.hourlyRateSnapshot}</small>
+        <small>Print: {item.printJob?.status || "not queued"} · Customer email: {item.confirmationEmailSentAt ? "sent" : item.confirmationEmailError ? "failed" : "not sent"}</small>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           <select value={item.status} onChange={e => updateRequest(item._id, { status: e.target.value })}>
             {["submitted","reviewing","quoted","approved","building","ready","returned","cancelled"].map(v => <option key={v} value={v}>{v}</option>)}
           </select>
+          <button type="button" onClick={() => printReceipt(item._id)} disabled={!["approved", "ready"].includes(item.status)}>Print All Documents</button>
           <input type="number" min="0" placeholder="Final hours" defaultValue={item.finalHours ?? ""} onBlur={e => e.target.value !== "" && updateRequest(item._id, { finalHours: Number(e.target.value) })} />
           <input type="number" min="0" placeholder="Return charge ৳" defaultValue={item.finalReturnCharge ?? ""} onBlur={e => e.target.value !== "" && updateRequest(item._id, { finalReturnCharge: Number(e.target.value) })} />
         </div>
