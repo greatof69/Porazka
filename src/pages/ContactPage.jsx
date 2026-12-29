@@ -14,6 +14,8 @@ import {
   MessageSquareText,
   ShieldCheck,
 } from "lucide-react";
+import { useFormAccess } from "../utils/formAccess";
+import { authFetch } from "../utils/authSession";
 
   
 
@@ -30,6 +32,7 @@ export default function ContactPage({ websiteName = "PreBotix" }) {
     message: "",
   });
 
+  const access = useFormAccess("contactFormEnabled");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -45,7 +48,7 @@ export default function ContactPage({ websiteName = "PreBotix" }) {
   const submit = async (e) => {
     e.preventDefault();
 
-    if (busy) return;
+    if (busy || access.locked) return;
 
     setBusy(true);
     setNotice("");
@@ -227,7 +230,8 @@ export default function ContactPage({ websiteName = "PreBotix" }) {
               </div>
             )}
 
-            <form onSubmit={submit}>
+            {access.note && <p role="status">{access.note}</p>}
+            <form onSubmit={submit} inert={access.inert} style={access.locked ? { opacity: 0.6 } : undefined}>
               <div className="pb-contact-fields">
                 <label className="pb-contact-field">
                   <span>
@@ -317,7 +321,7 @@ export default function ContactPage({ websiteName = "PreBotix" }) {
                 <button
                   type="submit"
                   className="pb-contact-submit"
-                  disabled={busy}
+                  disabled={busy || access.inert}
                 >
                   {busy ? (
                     <>

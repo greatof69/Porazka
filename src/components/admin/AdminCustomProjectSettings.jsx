@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { authFetch } from "../../utils/authSession";
+import FormControls from "./FormControls";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const STATUSES = [
@@ -222,6 +223,7 @@ export default function AdminCustomProjectSettings({ lang = "en" }) {
 
   return (
     <section style={styles.page}>
+        <FormControls />
       <header style={styles.hero}>
         <div style={styles.eyebrow}>PORAZKA / PROJECT OPERATIONS</div>
         <h2 style={styles.heroTitle}>{bn ? "কাস্টম প্রজেক্ট ম্যানেজমেন্ট" : "Custom Project Management"}</h2>

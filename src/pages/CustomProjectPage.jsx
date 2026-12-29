@@ -3,7 +3,7 @@ import {
   ArrowRight, CircuitBoard, Cpu, Lightbulb, ShieldCheck, Truck,
   Clock3, Wallet, PackageCheck, Sparkles, MapPin, CheckCircle2,
 } from "lucide-react";
-import { authFetch, getAuthUser } from "../utils/authSession";
+import { authFetch } from "../utils/authSession";
 import "./CustomProjectPage.css";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -20,11 +20,10 @@ function readCachedCustomProjectSettings() {
   }
 }
 
+import { useFormAccess } from "../utils/formAccess";
+
 export default function CustomProjectPage({ lang = "en" }) {
   const bn = lang === "bn";
-  const [authUser, setAuthUser] = useState(() => getAuthUser());
-  const currentRole = String(authUser?.role || "").toLowerCase();
-  const isAdminUser = authUser?.isAdmin === true || currentRole === "admin";
   const [settings, setSettings] = useState(readCachedCustomProjectSettings);
   const [areaType, setAreaType] = useState("insideDhaka");
   const [areaId, setAreaId] = useState("");
@@ -35,17 +34,8 @@ export default function CustomProjectPage({ lang = "en" }) {
   const [componentNotes, setComponentNotes] = useState("");
   const [budget, setBudget] = useState("");
   const [message, setMessage] = useState("");
+  const access = useFormAccess("customFormEnabled");
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    const syncAuthUser = () => setAuthUser(getAuthUser());
-    window.addEventListener("prebotix:user-updated", syncAuthUser);
-    window.addEventListener("prebotix:session-expired", syncAuthUser);
-    return () => {
-      window.removeEventListener("prebotix:user-updated", syncAuthUser);
-      window.removeEventListener("prebotix:session-expired", syncAuthUser);
-    };
-  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,7 +85,7 @@ export default function CustomProjectPage({ lang = "en" }) {
   }, [selectedOption, bn]);
 
   async function submit(e) {
-    e.preventDefault(); setMessage(""); setBusy(true);
+    e.preventDefault(); if (access.locked) return; setMessage(""); setBusy(true);
     try {
       const response = await authFetch(`${API}/api/custom-project/requests`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -131,7 +121,7 @@ export default function CustomProjectPage({ lang = "en" }) {
           <h1>{bn ? <>আপনার কল্পনা থেকে তৈরি হোক <span>বাস্তব রোবোটিক্স</span></> : <>Turn Your Idea Into <span>Real Robotics</span></>}</h1>
           <p>{bn ? "আপনার রোবট বা ইলেকট্রনিক্স প্রজেক্টের ধারণা জানান। আমাদের টিম পরিকল্পনা, ডেভেলপমেন্ট সময় এবং চূড়ান্ত কোটেশন নিশ্চিত করবে।" : "Tell us what you want to build. Our team will review your concept, estimate the development time, and confirm a clear final quote."}</p>
           <div className="pb-custom-hero-pills"><span><Clock3 size={15} /> {bn ? "ঘণ্টাভিত্তিক মূল্য" : "Hourly development"}</span><span><Wallet size={15} /> {bn ? "কোনো অগ্রিম নয়" : "No advance payment"}</span></div>
-          {!isAdminUser && <a className="pb-custom-cta" href="#custom-request">{bn ? "প্রজেক্ট শুরু করুন" : "Start Your Project"}<ArrowRight size={17} /></a>}
+          <a className="pb-custom-cta" href="#custom-request">{bn ? "প্রজেক্ট শুরু করুন" : "Start Your Project"}<ArrowRight size={17} /></a>
         </div>
         <div className="pb-custom-hero-art" aria-hidden="true"><div className="pb-custom-orbit pb-custom-orbit-one"/><div className="pb-custom-orbit pb-custom-orbit-two"/><CircuitBoard className="pb-custom-circuit"/><Cpu className="pb-custom-cpu"/><span className="pb-custom-art-tag">IDEA → PROTOTYPE</span></div>
         <div className="pb-custom-hero-glow" />
@@ -148,9 +138,10 @@ export default function CustomProjectPage({ lang = "en" }) {
         <div className="pb-custom-benefit-grid">{benefits.map(({icon: Icon,title,desc})=><article className="pb-custom-benefit" key={title}><div className="pb-custom-benefit-icon"><Icon size={25}/></div><h3>{title}</h3><p>{desc}</p></article>)}</div>
       </section>
 
-      {!isAdminUser && <section className="pb-custom-request" id="custom-request">
+      <section className="pb-custom-request" id="custom-request">
         <div className="pb-custom-form-intro"><span className="pb-custom-form-kicker">01 / {bn ? "আপনার প্রজেক্ট" : "YOUR PROJECT"}</span><h2>{bn ? "আপনি কী তৈরি করতে চান?" : "What would you like to build?"}</h2><p>{bn ? "নিচের ফর্মটি পূরণ করুন। আপনার তথ্য দেখে আমাদের টিম পরবর্তী ধাপ জানাবে।" : "Share a few details below. Our team will review your request and get back with the next steps."}</p><div className="pb-custom-form-note"><ShieldCheck size={19}/><span>{bn ? "আপনার অনুরোধ যাচাইয়ের পরেই চূড়ান্ত মূল্য জানানো হবে।" : "Your final quote is confirmed only after our team reviews the request."}</span></div></div>
-        <form className="pb-custom-form" onSubmit={submit}>
+        <form className="pb-custom-form" onSubmit={submit} inert={access.inert} style={access.locked ? { opacity: 0.6 } : undefined}>
+          {access.note && <p role="status">{access.note}</p>}
           <div className="pb-custom-form-heading"><div><span>{bn ? "রিকোয়েস্ট ফর্ম" : "PROJECT REQUEST FORM"}</span><h3>{bn ? "প্রজেক্টের বিবরণ" : "Project details"}</h3></div><span className="pb-custom-step-badge">STEP 01</span></div>
           <label className="pb-custom-field pb-custom-field-full"><span>{bn ? "প্রজেক্টের আইডিয়া *" : "Project idea *"}</span><textarea required minLength={10} maxLength={5000} value={idea} onChange={e=>setIdea(e.target.value)} rows={4} placeholder={bn ? "আপনি কী ধরনের রোবট বা ডিভাইস তৈরি করতে চান?" : "Describe the robot, device, or solution you have in mind…"}/><small>{bn ? "কমপক্ষে ১০ অক্ষর লিখুন" : "At least 10 characters"}</small></label>
           <label className="pb-custom-field pb-custom-field-full"><span>{bn ? "প্রয়োজনীয় ফিচার" : "Required features"}</span><textarea maxLength={3000} value={features} onChange={e=>setFeatures(e.target.value)} rows={3} placeholder={bn ? "যেমন: obstacle avoidance, Bluetooth control…" : "e.g. obstacle avoidance, Bluetooth control, line following…"}/></label>
@@ -169,17 +160,17 @@ export default function CustomProjectPage({ lang = "en" }) {
           </div>
           <div className="pb-custom-payment-note"><Truck size={19}/><p>{bn ? "প্রথম Pickup Charge Porażka বহন করবে। Return Delivery Charge Customer বহন করবেন। কোনো অগ্রিম পেমেন্ট লাগবে না।" : "Porażka pays the initial pickup charge. You pay the return delivery charge after the build. No advance payment is required."}</p></div>
           {!getAuthUser()&&<p className="pb-custom-login-hint">{bn ? "রিকোয়েস্ট জমা দিতে আগে লগইন করুন।" : "Please log in before submitting your request."}</p>}
-          <button className="pb-custom-submit" type="submit" disabled={busy||!selectedArea||!selectedOption}>{busy?(bn?"জমা হচ্ছে…":"Submitting request…"):(bn?"কাস্টম প্রজেক্ট রিকোয়েস্ট জমা দিন":"Submit custom project request")}<ArrowRight size={18}/></button>
+          <button className="pb-custom-submit" type="submit" disabled={access.inert||busy||!selectedArea||!selectedOption}>{busy?(bn?"জমা হচ্ছে…":"Submitting request…"):(bn?"কাস্টম প্রজেক্ট রিকোয়েস্ট জমা দিন":"Submit custom project request")}<ArrowRight size={18}/></button>
           {message&&<p className="pb-custom-message" role="status">{message}</p>}
         </form>
-      </section>}
+      </section>
 
       <section className="pb-custom-steps"><div className="pb-custom-section-heading"><span>{bn ? "সহজ প্রক্রিয়া" : "SIMPLE PROCESS"}</span><h2>{bn ? "যেভাবে কাজ এগোবে" : "How Your Project Moves Forward"}</h2><p>{bn ? "রিকোয়েস্ট থেকে ডেলিভারি—ধাপে ধাপে পরিষ্কার প্রক্রিয়া।" : "A clear, step-by-step process from your first request to delivery."}</p></div><div className="pb-custom-step-grid">{[
         ["01",bn?"আইডিয়া জমা দিন":"Submit your idea",bn?"প্রজেক্টের বিবরণ ও কম্পোনেন্ট অপশন জানান।":"Tell us your concept and component preference."],
         ["02",bn?"কোটেশন নিশ্চিত করুন":"Review your quote",bn?"আমরা কাজের ঘণ্টা, ডেভেলপমেন্ট চার্জ ও রিটার্ন চার্জ জানাব।":"We confirm the hours, development cost, and return delivery charge."],
         ["03",bn?"তৈরি ও ডেলিভারি":"Build & delivery",bn?"আপনার সম্মতির পর প্রজেক্ট তৈরি করে পাঠানো হবে।":"After your approval, we build and dispatch your project."]
       ].map(([n,t,d])=><article className="pb-custom-step" key={n}><span>{n}</span><h3>{t}</h3><p>{d}</p></article>)}</div></section>
-      {!isAdminUser && <section className="pb-custom-bottom-cta"><div><h2>{bn ? "আপনার পরবর্তী রোবোটিক্স আইডিয়া কী?" : "Ready to build something extraordinary?"}</h2><p>{bn ? "আজই আপনার কাস্টম প্রজেক্ট রিকোয়েস্ট জমা দিন।" : "Share your idea and let’s make it real with Porażka."}</p></div><a className="pb-custom-cta" href="#custom-request">{bn ? "শুরু করুন" : "Get started"}<ArrowRight size={17}/></a></section>}
+      <section className="pb-custom-bottom-cta"><div><h2>{bn ? "আপনার পরবর্তী রোবোটিক্স আইডিয়া কী?" : "Ready to build something extraordinary?"}</h2><p>{bn ? "আজই আপনার কাস্টম প্রজেক্ট রিকোয়েস্ট জমা দিন।" : "Share your idea and let’s make it real with Porażka."}</p></div><a className="pb-custom-cta" href="#custom-request">{bn ? "শুরু করুন" : "Get started"}<ArrowRight size={17}/></a></section>
     </main>
   );
 }

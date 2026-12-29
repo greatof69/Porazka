@@ -37,6 +37,7 @@ const ModeratorApplicationPage = lazy(() => import("./pages/ModeratorApplication
 import BackToTop from "./components/BackToTop";
 const CustomProjectPage = lazy(() => import("./pages/CustomProjectPage"));
 import FloatingContactWidget from "./components/FloatingContactWidget";
+import SiteContentRuntime from "./components/SiteContentRuntime";
 const AIChat = lazy(() => import("./components/AI-chat"));
 import {
   getAccessToken,
@@ -48,6 +49,8 @@ import {
 } from "./utils/authSession";
 
 const ProductBulkImport = lazy(() => import("./components/ProductBulkImport"));
+import VisualEditor from "./components/VisualEditor";
+const TeamMessaging = lazy(() => import("./components/TeamMessaging"));
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -217,6 +220,18 @@ export default function App() {
       return null;
     }
   });
+  const [siteControl, setSiteControl] = useState({ orderFormsEnabled: true, orderFormsMessage: "" });
+  useEffect(() => {
+    let active = true;
+    const loadSiteControl = () => fetch(`${API_BASE_URL}/api/site-control/public`)
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => { if (active && data?.success) setSiteControl(data); })
+      .catch(() => {});
+    loadSiteControl();
+    const timer = window.setInterval(loadSiteControl, 30000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+
   const [rememberMe, setRememberMe] = useState(false);
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
   const [welcomePopupDismissed, setWelcomePopupDismissed] = useState(() => {
@@ -2527,6 +2542,8 @@ const handleProductImageSettled = useCallback((productId) => {
             />
           </RoleGuard>
 
+          <TeamMessaging user={accountUser} />
+
           <FloatingContactWidget
             websiteName={websiteName}
             onOpenAI={() => setIsAIChatOpen(true)}
@@ -2574,6 +2591,8 @@ const handleProductImageSettled = useCallback((productId) => {
             />
           </RoleGuard>
 
+          <TeamMessaging user={accountUser} />
+
           <FloatingContactWidget
             websiteName={websiteName}
             onOpenAI={() => setIsAIChatOpen(true)}
@@ -2599,6 +2618,7 @@ const handleProductImageSettled = useCallback((productId) => {
 
   return (
     <div className="app-shell">
+      <SiteContentRuntime routePath={routePath} />
       {productsError && (
         <div role="alert" className="toast-notice">
           {lang === "bn"
@@ -2686,6 +2706,11 @@ const handleProductImageSettled = useCallback((productId) => {
               ? storefrontSettings.announcement1Bn
               : storefrontSettings.announcement1}
           </span>
+        </div>
+      )}
+      {siteControl.orderFormsEnabled === false && (
+        <div className="site-ordering-paused" role="status">
+          {siteControl.orderFormsMessage || (lang === "bn" ? "অর্ডার গ্রহণ সাময়িকভাবে বন্ধ।" : "Customer ordering is temporarily paused.")}
         </div>
       )}
       <Navbar
@@ -2984,6 +3009,11 @@ const handleProductImageSettled = useCallback((productId) => {
       </Suspense>
 
       <BackToTop />
+
+      <Suspense fallback={null}>
+        <VisualEditor user={accountUser} onSettingsChanged={(settings) => setStorefrontSettings(settings)} />
+        {(isAdminUser || isModeratorUser) && <TeamMessaging user={accountUser} />}
+      </Suspense>
 
       {/* Floating AI robot + social contact buttons */}
       <FloatingContactWidget

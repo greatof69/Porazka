@@ -10,6 +10,7 @@ import SupplyDashboard from "../shared/SupplyDashboard";
 import SupplyStockDashboard from "../shared/SupplyStockDashboard";
 import AdminBarcodeManager from "./AdminBarcodeManager";
 import AdminCustomProjectSettings from "./AdminCustomProjectSettings";
+import AdminOrderFormControl from "./AdminOrderFormControl";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
@@ -2186,6 +2187,7 @@ const pageTitle =
       }
     >
       <div style={{ display: "grid", gap: 22 }}>
+        <AdminOrderFormControl />
         {error && (
           <div
             role="alert"
