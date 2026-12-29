@@ -88,7 +88,10 @@ export default function HomePage({
             </button>
           </div>
         )}
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 48 }}>
+        <div id="team-message-slot" />
         <button type="button" className="text-link" onClick={() => { setSearchQuery(""); setCategory("all"); setShowCatalogPage(true); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t.viewAll}<ArrowRight size={17} /></button>
+        </div>
       </div>
       <div className="catalog-toolbar">
         <div className="category-tabs" role="group" aria-label={t.catalog}>

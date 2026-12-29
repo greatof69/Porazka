@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { authFetch } from "../utils/authSession";
 import { MessageCircle, X, Send, RefreshCw } from "lucide-react";
 import "./TeamMessaging.css";
@@ -16,6 +17,25 @@ export default function TeamMessaging({ user }) {
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const listRef = useRef(null);
+  const [slot, setSlot] = useState(null);
+  const lastId = messages.at(-1)?._id;
+
+  // Scroll down on open and on each new message, not on every refresh.
+  useEffect(() => {
+    const list = listRef.current;
+    if (open && list) list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+  }, [open, lastId]);
+
+  // On the home page the button sits above "View all products"; elsewhere it floats.
+  useEffect(() => {
+    const find = () => setSlot(document.getElementById("team-message-slot"));
+    const observer = new MutationObserver(find);
+    observer.observe(document.body, { childList: true, subtree: true });
+    find();
+    return () => observer.disconnect();
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -64,13 +84,16 @@ export default function TeamMessaging({ user }) {
 
   if (!isAdmin && !isModerator) return null;
   const unread = messages.filter(m => String(m.sender?._id || m.sender) !== String(user?._id || user?.id) && !(m.readBy || []).some(id => String(id) === String(user?._id || user?.id))).length;
-  return <>
-    <button className="team-message-launch" type="button" onClick={() => setOpen(v => !v)} aria-label="Team messages">
+  const launch = (
+    <button className={slot ? "team-message-launch inline" : "team-message-launch"} type="button" onClick={() => setOpen(v => !v)} aria-label="Team messages">
       <MessageCircle size={19}/><span>Messages</span>{unread > 0 && <i>{unread}</i>}
     </button>
+  );
+  return <>
+    {slot ? createPortal(launch, slot) : launch}
     {open && <section className="team-message-panel" aria-label="Team messages">
       <header><div><strong>{isAdmin ? "Admin ↔ Moderator" : "Message Admin"}</strong><small>{isAdmin ? "Broadcast or send privately" : "Your messages to Admin"}</small></div><button type="button" onClick={() => setOpen(false)} aria-label="Close"><X size={18}/></button></header>
-      <div className="team-message-list">
+      <div className="team-message-list" ref={listRef}>
         {messages.length === 0 && <p className="team-message-empty">No messages yet.</p>}
         {messages.map(m => {
           const mine = String(m.sender?._id || m.sender) === String(user?._id || user?.id);
