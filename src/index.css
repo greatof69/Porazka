@@ -5189,8 +5189,21 @@ body img:not([data-allow-image-copy]) {
 }
 \n.site-ordering-paused{padding:10px 16px;text-align:center;background:#fff1f2;color:#9f1239;font-weight:700}\n
 
-/* Keep the floating Message / AI button at the same horizontal position on every page,
-   and raise it by 110px site-wide. */
+/* Floating Message / AI button: keep one consistent horizontal alignment
+   across routes and move the whole control upward by 110px on every page.
+   Use the independent translate property so the mobile visibility transform
+   does not cancel the vertical offset. */
 .pb-float-contact {
-  bottom: calc(var(--pb-btt-bottom) + var(--pb-btt-size) + var(--pb-float-gap) + var(--pb-safe-b, 0px) + 110px) !important;
+  right: 54px !important;
+  translate: 0 -110px !important;
+}
+
+@media (max-width: 600px) {
+  .pb-float-contact { right: 48px !important; }
+}
+@media (max-width: 400px) {
+  .pb-float-contact { right: 40px !important; }
+}
+@media (max-width: 340px) {
+  .pb-float-contact { right: 34px !important; }
 }
