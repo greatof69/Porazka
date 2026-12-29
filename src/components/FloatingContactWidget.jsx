@@ -42,7 +42,7 @@ const SOCIALS = [
     },
 ];
 
-export default function FloatingContactWidget({ onOpenAI, websiteName = "PreBotix" }) {
+export default function FloatingContactWidget({ onOpenAI, websiteName = "PreBotix", isContactPage = false }) {
     const [isHovered, setIsHovered] = useState(false);
     const closeTimer = useRef(null);
 
@@ -80,7 +80,7 @@ export default function FloatingContactWidget({ onOpenAI, websiteName = "PreBoti
 
     return (
         <div
-            className={`pb-float-contact ${menuVisible ? "menu-open" : ""}`}
+            className={`pb-float-contact ${menuVisible ? "menu-open" : ""} ${isContactPage ? "pb-float-contact--contact-page" : ""}`}
             onMouseEnter={showMenu}
             onMouseLeave={hideMenu}
         >

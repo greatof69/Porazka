@@ -3018,6 +3018,7 @@ const handleProductImageSettled = useCallback((productId) => {
       {/* Floating AI robot + social contact buttons */}
       <FloatingContactWidget
         websiteName={websiteName}
+        isContactPage={routePath === "/contact"}
         onOpenAI={() => setIsAIChatOpen(true)}
       />
 
