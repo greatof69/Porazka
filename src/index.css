@@ -5189,24 +5189,7 @@ body img:not([data-allow-image-copy]) {
 }
 \n.site-ordering-paused{padding:10px 16px;text-align:center;background:#fff1f2;color:#9f1239;font-weight:700}\n
 
-/* Site-wide placement: move the floating AI/message button farther left.
-   Contact page keeps the same horizontal position and moves 110px upward. */
-.pb-float-contact {
-  right: 140px !important;
-}
-
+/* Contact page: raise the floating Message / AI button without changing its horizontal position. */
 .pb-float-contact.pb-float-contact--contact-page {
   bottom: calc(var(--pb-btt-bottom) + var(--pb-btt-size) + var(--pb-float-gap) + var(--pb-safe-b, 0px) + 110px) !important;
-}
-
-@media (max-width: 600px) {
-  .pb-float-contact { right: 96px !important; }
-}
-
-@media (max-width: 400px) {
-  .pb-float-contact { right: 88px !important; }
-}
-
-@media (max-width: 340px) {
-  .pb-float-contact { right: 80px !important; }
 }
