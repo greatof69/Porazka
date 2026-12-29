@@ -3,7 +3,7 @@ import {
   ArrowRight, CircuitBoard, Cpu, Lightbulb, ShieldCheck, Truck,
   Clock3, Wallet, PackageCheck, Sparkles, MapPin, CheckCircle2,
 } from "lucide-react";
-import { authFetch } from "../utils/authSession";
+import { authFetch, getAuthUser } from "../utils/authSession";
 import "./CustomProjectPage.css";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
