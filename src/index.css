@@ -5189,7 +5189,8 @@ body img:not([data-allow-image-copy]) {
 }
 \n.site-ordering-paused{padding:10px 16px;text-align:center;background:#fff1f2;color:#9f1239;font-weight:700}\n
 
-/* Contact page: raise the floating Message / AI button without changing its horizontal position. */
-.pb-float-contact.pb-float-contact--contact-page {
+/* Keep the floating Message / AI button at the same horizontal position on every page,
+   and raise it by 110px site-wide. */
+.pb-float-contact {
   bottom: calc(var(--pb-btt-bottom) + var(--pb-btt-size) + var(--pb-float-gap) + var(--pb-safe-b, 0px) + 110px) !important;
 }
